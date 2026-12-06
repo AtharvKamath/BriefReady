@@ -16,7 +16,7 @@ Freelancers, software developers, digital agencies, project managers, startup te
 
 ## 2. Completed Features (Round 2)
 
-All features below are implemented and working end-to-end without mandatory login or registration:
+The public app is usable without mandatory login or registration. Its analyzer uses Gemini when the API quota is available and automatically switches to a clearly labeled rule-based fallback when it is not.
 
 - **Publicly Accessible Workspace (No Login Required):** Open directly in any browser on desktop, tablet, or mobile.
 - **Dynamic Client Request Analyzer:** Multiline request input with live character counter (`15`–`8,000` chars), clipboard paste with graceful permission fallback, clear button, sample loader, input validation, loading pipeline state, request cancellation, and error retry.
@@ -176,6 +176,11 @@ Accepts `{ "requestText": "..." }` (`15` to `8,000` characters).
 ---
 
 ## 9. Actual Test Results (Executed — Round 2 QA)
+
+### Current Public Deployment Check (2026-12-06)
+- `https://briefready-nexora.onrender.com` and `GET /api/health` returned successfully (`status: ok`, `aiConfigured: true`).
+- The configured Gemini API key is present, but all configured Gemini models currently report exhausted quota. A real request completed through the clearly labeled rule-based fallback; Gemini-live analysis is therefore not currently verified on the public deployment.
+- The analyzed request produced the evidence-linked brief and readiness summary, and the browser reported no console errors during that check. Render's free instance may sleep between visits.
 
 ### Automated Unit Tests (`npm test` — `src/shared/verification.test.ts` & `server/geminiService.test.ts`)
 - **26 / 26 passed** (`node:test`):
