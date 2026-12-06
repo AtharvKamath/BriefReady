@@ -1,0 +1,6 @@
+{
+  "name": "BriefReady",
+  "description": "BriefReady – AI-Powered Project Requirement Clarification System by Team NEXORA for CodeAstra India 2026. Turn vague client requests into structured, evidence-linked project briefs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
