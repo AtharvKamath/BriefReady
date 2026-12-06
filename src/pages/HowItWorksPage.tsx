@@ -21,7 +21,7 @@ const WORKFLOW_STEPS = [
   {
     num: '02',
     title: 'AI Extraction',
-    desc: 'Our Express server sends the untrusted request to Google Gemini with a strict structured JSON schema.',
+    desc: 'When Gemini is available, Express sends the untrusted request with a strict structured JSON schema; otherwise, the server uses a clearly labeled rule-based fallback.',
   },
   {
     num: '03',
@@ -68,8 +68,8 @@ const FOUR_TRUST_GATES = [
   },
   {
     gate: 'Gate 4 — Semantic Consistency Review',
-    what: 'A second batched Gemini review checks whether each verified source quote truly supports the requirement title and description without overstating scope.',
-    safeguard: 'Items whose quote does not support the claim are downgraded to Unclear. If Gate 4 cannot run, Confirmed items are explicitly marked as needing manual human review.',
+    what: 'Deterministic server-side checks compare each requirement against its verified source quote for lexical grounding and negation alignment. Gate 4 makes no additional Gemini calls.',
+    safeguard: 'Items with weak lexical grounding or mismatched negation are downgraded to Unclear; cases that need judgment are flagged for manual review.',
   },
 ];
 

@@ -16,9 +16,7 @@ export function ExamplesPage({ onUseExample }: ExamplesPageProps) {
           Test BriefReady with Realistic Client Messages
         </h1>
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Choose any example below to load it directly into the Brief Analyzer. Every example is
-          processed dynamically by the live Gemini AI workflow and four trust gates — never
-          hardcoded fake results.
+          Choose any example below to load it directly into the Brief Analyzer. Analysis uses live Gemini when the API is available; otherwise, BriefReady clearly labels its deterministic rule-based fallback. Results are generated dynamically, not hardcoded.
         </p>
       </div>
 

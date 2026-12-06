@@ -186,8 +186,9 @@ export function AboutPage() {
                 Stateless server handling:
               </strong>{' '}
               BriefReady does not require user accounts or store submitted requests in a server
-              database. Requests are processed by Google Gemini per API terms, so avoid pasting
-              confidential secrets or personal identifiers.
+              database. When Gemini is available, requests are sent to Google Gemini; otherwise,
+              BriefReady uses its deterministic rule-based fallback. Avoid pasting confidential
+              secrets or personal identifiers.
             </li>
             <li>
               <strong className="font-semibold text-[#0F172A] dark:text-white">

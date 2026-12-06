@@ -485,9 +485,9 @@ export function AnalyzerPage({
         <div className="mt-4 flex items-start gap-2 rounded-lg bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-slate-600 dark:bg-[#0B1120] dark:text-slate-400">
           <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
           <p>
-            Submitted text is sent to the server-side Google Gemini API for requirement analysis.
-            Do not paste passwords, API keys, personal identifiers, or confidential business
-            secrets.
+            Submitted text is processed by BriefReady's server and sent to Google Gemini when the API
+            is available. Do not paste passwords, API keys, personal identifiers, or confidential
+            business secrets.
           </p>
         </div>
 
@@ -583,9 +583,9 @@ export function AnalyzerPage({
                 Running BriefReady Clarification Pipeline...
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Extracting structured items with Gemini, validating JSON schema (Gate 1), verifying
-                exact source quotes (Gate 2), checking ambiguity/negation cues (Gate 3), and
-                running semantic consistency review (Gate 4).
+                Attempting Gemini extraction, validating any structured response (Gate 1), verifying
+                exact source quotes (Gate 2), checking ambiguity/negation cues (Gate 3), and running
+                semantic consistency review (Gate 4).
               </p>
             </div>
           </div>
@@ -678,7 +678,7 @@ export function AnalyzerPage({
               <strong className="font-semibold text-[#0F172A] dark:text-slate-200">
                 Analyze Request
               </strong>
-              , or load one of our six sample requests to see live evidence-linked analysis.
+              , or load one of our six sample requests to see how BriefReady builds an evidence-linked analysis.
             </p>
           </div>
         ) : null}

@@ -25,9 +25,9 @@ export function Footer({ onNavigate, hasLocalData, onClearLocalData }: FooterPro
               CodeAstra India 2026 (Round 2 – The Build), organized by We Code Coders.
             </p>
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              Privacy note: Submitted project requests are sent to the server-side Google Gemini API
-              for analysis and are not intentionally stored in a database by BriefReady. Avoid
-              pasting passwords, API keys, personal identifiers, or confidential secrets.
+              Privacy note: Requests are processed by BriefReady's server and sent to Google Gemini when
+              available. BriefReady does not store requests in a server database. Avoid pasting
+              passwords, API keys, personal identifiers, or confidential secrets.
             </p>
           </div>
 

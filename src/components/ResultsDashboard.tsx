@@ -163,7 +163,7 @@ export function ResultsDashboard({
                 ? 'Rule-based draft: verify with the client.'
                 : 'AI draft: verify with the client.'}
             </strong>{' '}
-            Nothing is sent or saved to a server automatically. You remain the decision-maker.
+            Your request is processed to generate this draft. BriefReady does not send messages to clients or store analyses on its server. You remain the decision-maker.
           </p>
         </div>
         <span className="shrink-0 text-xs font-semibold text-amber-900 dark:text-amber-300">

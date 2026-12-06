@@ -223,7 +223,7 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
             {
               step: '02',
               title: 'Analyze requirements using AI',
-              desc: 'Server-side Gemini analysis separates Confirmed, Unclear, and Missing items and validates quotes through four trust gates.',
+              desc: 'When Gemini is available, server-side analysis separates Confirmed, Unclear, and Missing items and validates quotes through four trust gates. If unavailable, BriefReady clearly labels its rule-based fallback.',
               Icon: ShieldCheck,
             },
             {
