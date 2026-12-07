@@ -322,7 +322,7 @@ export function detectSentenceLevelContradiction(
   // A single sentence can contradict itself across contrast clauses (for example,
   // "include a blog, but do not include a blog"). Check those before classifying it.
   const contrastClauses = targetSentence
-    .split(/\\b(?:but|however|whereas|while)\\b/i)
+    .split(/\b(?:but|however|whereas|while)\b/i)
     .map((clause) => clause.trim())
     .filter(Boolean);
   for (const negativeClause of contrastClauses.filter(detectNegationCue)) {
