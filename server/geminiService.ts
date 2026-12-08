@@ -84,7 +84,17 @@ function getSafeGeminiFailureDiagnostics(err: unknown): Record<string, string | 
     record.response && typeof record.response === 'object'
       ? (record.response as Record<string, unknown>)
       : {};
+  const message = err instanceof Error ? err.message.toLowerCase() : '';
+  const failureReason =
+    /api.?key.*expir|api_key_expired/.test(message) ? 'KEY_EXPIRED' :
+    /api.?key.*(?:invalid|not valid)|api_key_invalid/.test(message) ? 'KEY_INVALID' :
+    /leaked|reported.*compromised/.test(message) ? 'KEY_BLOCKED' :
+    /thinking/.test(message) ? 'THINKING_CONFIG' :
+    /location|country|region/.test(message) ? 'REGION_RESTRICTION' :
+    /billing|free tier|free_tier/.test(message) ? 'PROJECT_TIER' :
+    /invalid.argument/.test(message) ? 'INVALID_ARGUMENT' : 'UNCLASSIFIED';
   return {
+    failureReason,
     errorName: safeCode(record.name),
     upstreamStatus: safeStatus(record.status, record.statusCode, response.status),
     errorCode: safeCode(record.code),
@@ -333,7 +343,10 @@ export function classifyGeminiError(err: unknown, model: string): AnalysisServic
     lower.includes('api key not valid') ||
     lower.includes('permission_denied') ||
     lower.includes('unauthenticated') ||
-    lower.includes('invalid api key')
+    lower.includes('invalid api key') ||
+    lower.includes('api key expired') ||
+    lower.includes('api_key_expired') ||
+    lower.includes('reported as leaked')
   ) {
     return new AnalysisServiceError(503, {
       error:
