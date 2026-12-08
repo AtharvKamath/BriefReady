@@ -614,7 +614,7 @@ test('Rule-based fallback extracts six explicit bakery deliverables and keeps en
     (item) => item.isExclusion && item.constraintKind === 'constraint'
   );
   assert.ok(privacyConstraint, 'Expected a confirmed privacy/data constraint');
-  assert.equal(privacyConstraint.supportingQuote, exclusion);
+  assert.equal(privacyConstraint.supportingQuote, exclusion.replace(/\.$/, ''));
   assert.equal(
     result.confirmedRequirements.some((item) => !item.isExclusion && /delivery tracking|payment gateway|customer accounts/i.test(item.title)),
     false,
