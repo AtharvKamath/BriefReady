@@ -616,7 +616,7 @@ test('Rule-based fallback extracts six explicit bakery deliverables and keeps en
   assert.ok(privacyConstraint, 'Expected a confirmed privacy/data constraint');
   assert.equal(privacyConstraint.supportingQuote, exclusion);
   assert.equal(
-    result.confirmedRequirements.some((item) => /delivery tracking|payment gateway|customer accounts/i.test(item.title)),
+    result.confirmedRequirements.some((item) => !item.isExclusion && /delivery tracking|payment gateway|customer accounts/i.test(item.title)),
     false,
     'Negated features must not be confirmed as inclusions'
   );
