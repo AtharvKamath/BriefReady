@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { analyzeRequestRuleBased } from './ruleBasedFallback';
 import {
   AnalyzeRequestSchema,
   MAX_REQUEST_LENGTH,
@@ -584,3 +585,63 @@ test('Direct contradiction keeps conflicting feature Unclear while preserving un
   );
 });
 
+
+
+test('Rule-based fallback extracts six explicit bakery deliverables and keeps enumerated exclusions as evidence', () => {
+  const exclusion =
+    'Do not add delivery, online payment, customer accounts, analytics, tracking, or any collection/storage/sharing of personal data.';
+  const request =
+    'Build a website for my neighborhood bakery, Sunrise Oven. Confirmed deliverables: (1) homepage with bakery story, (2) menu with item names and prices, (3) photo gallery, (4) opening hours and address with map link, (5) pickup ordering request form, and (6) contact page with phone and email. ' +
+    exclusion +
+    ' The site should use our supplied logo and warm colors. Launch by March 15, 2027. Budget is ₹80,000.';
+
+  const result = analyzeRequestRuleBased(request, 'Gemini unavailable');
+  const confirmedDeliverables = result.deliverables
+    .filter((item) => item.status === 'confirmed')
+    .map((item) => item.name)
+    .sort();
+
+  assert.deepEqual(confirmedDeliverables, [
+    'Contact / intake page',
+    'Homepage',
+    'Menu with item names and prices',
+    'Opening hours and location details',
+    'Photo gallery',
+    'Pickup ordering request form',
+  ].sort());
+
+  const privacyConstraint = result.confirmedRequirements.find(
+    (item) => item.isExclusion && item.constraintKind === 'constraint'
+  );
+  assert.ok(privacyConstraint, 'Expected a confirmed privacy/data constraint');
+  assert.equal(privacyConstraint.supportingQuote, exclusion.replace(/\.$/, ''));
+  assert.equal(
+    result.confirmedRequirements.some((item) => !item.isExclusion && /delivery tracking|payment gateway|customer accounts/i.test(item.title)),
+    false,
+    'Negated features must not be confirmed as inclusions'
+  );
+});
+
+test('Rule-based fallback marks contradictory scope inside one contrast sentence Unclear', () => {
+  const request =
+    'Build a mobile app. Include a blog website with articles and admin publishing, but the app must be mobile-only and must not include any website or blog. Do not collect, store, or share personal data.';
+  const result = analyzeRequestRuleBased(request, 'Gemini unavailable');
+
+  assert.ok(
+    result.confirmedRequirements.some((item) => item.title === 'Mobile application'),
+    'The unaffected mobile app requirement should remain confirmed'
+  );
+  assert.equal(
+    result.confirmedRequirements.some((item) => /blog|website/i.test(item.title)),
+    false,
+    'The contradictory website/blog scope must never be confirmed'
+  );
+  assert.ok(
+    result.unclearRequirements.some((item) => /blog|website/i.test(item.title + ' ' + item.supportingQuote)),
+    'The contradictory scope should be called out for clarification'
+  );
+  assert.ok(
+    result.confirmedRequirements.some((item) => item.isExclusion && item.constraintKind === 'constraint'),
+    'The independent privacy constraint should remain confirmed'
+  );
+});

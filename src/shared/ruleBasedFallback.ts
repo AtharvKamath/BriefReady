@@ -146,6 +146,41 @@ const CONCRETE_FEATURE_PATTERNS: FeaturePattern[] = [
     deliverableDescription: 'Integration of client-supplied brand assets once files are shared.',
     regex: /\b(logo\s*is\s*ready|have\s*(?:a|our)\s*logo|brand\s*guidelines?\s*ready)\b/i,
   },
+  {
+    title: 'Homepage',
+    category: 'Pages & Screens',
+    deliverableName: 'Homepage',
+    deliverableDescription: 'Homepage explicitly requested by the client.',
+    regex: /\b(homepage|home\s+page)\b/i,
+  },
+  {
+    title: 'Menu with item names and prices',
+    category: 'Content & Assets',
+    deliverableName: 'Menu with item names and prices',
+    deliverableDescription: 'Menu display with named items and prices explicitly requested by the client.',
+    regex: /\bmenu\b[\s\S]{0,80}\b(item\s+names?|prices?|pricing)\b|\b(item\s+names?|prices?|pricing)\b[\s\S]{0,80}\bmenu\b/i,
+  },
+  {
+    title: 'Photo gallery',
+    category: 'Content & Assets',
+    deliverableName: 'Photo gallery',
+    deliverableDescription: 'Photo or image gallery explicitly requested by the client.',
+    regex: /\b(photo|image)\s+gallery\b/i,
+  },
+  {
+    title: 'Opening hours and location details',
+    category: 'Content & Assets',
+    deliverableName: 'Opening hours and location details',
+    deliverableDescription: 'Opening hours plus address, location, or map link explicitly requested by the client.',
+    regex: /\b(?:opening|business)\s+hours\b[\s\S]{0,80}\b(?:address|location|map)\b|\b(?:address|location|map)\b[\s\S]{0,80}\b(?:opening|business)\s+hours\b/i,
+  },
+  {
+    title: 'Pickup ordering request form',
+    category: 'Features & Functionality',
+    deliverableName: 'Pickup ordering request form',
+    deliverableDescription: 'Pickup order request form explicitly requested by the client.',
+    regex: /\bpick[- ]?up\b[\s\S]{0,60}\border(?:ing)?\b[\s\S]{0,40}\b(?:request\s+)?form\b/i,
+  },
 ];
 
 interface MissingAreaCheck {
@@ -508,6 +543,28 @@ export function analyzeRequestRuleBased(
           });
         }
       }
+    }
+  }
+
+  // When page-level web deliverables are explicit, the umbrella website item is redundant.
+  const pageSpecificTitles = new Set([
+    'Homepage',
+    'Menu with item names and prices',
+    'Photo gallery',
+    'Opening hours and location details',
+    'Pickup ordering request form',
+    'Contact or intake page / form',
+  ]);
+  const pageSpecificCount = confirmedRequirements.filter((item) => pageSpecificTitles.has(item.title)).length;
+  if (pageSpecificCount >= 2) {
+    const websiteIndex = confirmedRequirements.findIndex((item) => item.title === 'Web application or website');
+    if (websiteIndex >= 0) {
+      const [websiteRequirement] = confirmedRequirements.splice(websiteIndex, 1);
+      gate2ExactMatches = Math.max(0, gate2ExactMatches - 1);
+      const umbrellaDeliverableIndex = rawDeliverables.findIndex(
+        (item) => item.name === 'Core website / web portal' || item.linkedRequirementIds.includes(websiteRequirement.id)
+      );
+      if (umbrellaDeliverableIndex >= 0) rawDeliverables.splice(umbrellaDeliverableIndex, 1);
     }
   }
 

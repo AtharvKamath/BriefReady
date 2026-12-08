@@ -63,6 +63,36 @@ export class AnalysisServiceError extends Error {
   }
 }
 
+function getSafeGeminiFailureDiagnostics(err: unknown): Record<string, string | number | null> {
+  const record = err && typeof err === 'object' ? (err as Record<string, unknown>) : {};
+  const cause =
+    record.cause && typeof record.cause === 'object'
+      ? (record.cause as Record<string, unknown>)
+      : {};
+  const safeCode = (value: unknown): string | null =>
+    typeof value === 'string' && /^[A-Za-z0-9_.-]{1,48}$/.test(value)
+      ? value
+      : null;
+  const safeStatus = (...values: unknown[]): number | null => {
+    const value = values.find(
+      (candidate) => typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 100 && candidate <= 599
+    );
+    return typeof value === 'number' ? value : null;
+  };
+
+  const response =
+    record.response && typeof record.response === 'object'
+      ? (record.response as Record<string, unknown>)
+      : {};
+  return {
+    errorName: safeCode(record.name),
+    upstreamStatus: safeStatus(record.status, record.statusCode, response.status),
+    errorCode: safeCode(record.code),
+    causeName: safeCode(cause.name),
+    causeCode: safeCode(cause.code),
+  };
+}
+
 export function resolveGeminiApiKey(
   env: Record<string, string | undefined> = process.env
 ): string | null {
@@ -553,6 +583,14 @@ export async function getAiConnectionStatus(options?: {
       });
     } catch (err) {
       const classified = classifyGeminiError(err, model);
+      console.warn(
+        JSON.stringify({
+          event: 'gemini_status_probe_failed',
+          model,
+          errorCategory: classified.payload.code,
+          ...getSafeGeminiFailureDiagnostics(err),
+        })
+      );
       lastDetail = classified.payload.error;
 
       if (classified.payload.code === 'AI_AUTH_ERROR') {
@@ -845,6 +883,14 @@ export async function analyzeClientRequest(
     }
 
     const classified = classifyGeminiError(err, primaryModel);
+    console.warn(
+      JSON.stringify({
+        event: 'gemini_analysis_failed',
+        model: primaryModel,
+        errorCategory: classified.payload.code,
+        ...getSafeGeminiFailureDiagnostics(err),
+      })
+    );
 
     if (classified.payload.code === 'AI_AUTH_ERROR') {
       recordAiStatus({

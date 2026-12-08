@@ -61,7 +61,7 @@ const TOPIC_STOP_WORDS = new Set([
   'in', 'is', 'it', 'its', 'must', 'need', 'needs', 'not', 'of', 'on', 'or', 'our',
   'should', 'that', 'the', 'their', 'this', 'to', 'user', 'users', 'want', 'wants',
   'we', 'will', 'with', 'able', 'can', 'client', 'project', 'request', 'system',
-  'feature', 'support', 'add', 'include', 'build', 'create', 'make', 'website',
+  'feature', 'deliverable', 'deliverables', 'support', 'add', 'include', 'build', 'create', 'make', 'website',
   'site', 'app', 'application', 'platform', 'store', 'tool', 'software', 'page',
   'must', 'never', 'avoid', 'exclude', 'without', 'required', 'needed', 'any',
   'just', 'only', 'also', 'please', 'company',
@@ -317,9 +317,25 @@ export function detectSentenceLevelContradiction(
   targetSentence: string
 ): boolean {
   const spans = splitIntoSentenceSpans(originalRequest);
-  if (spans.length < 2) return false;
-
   const targetNorm = targetSentence.trim().toLowerCase();
+
+  // A single sentence can contradict itself across contrast clauses (for example,
+  // "include a blog, but do not include a blog"). Check those before classifying it.
+  const contrastClauses = targetSentence
+    .split(/\b(?:but|however|whereas|while)\b/i)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+  for (const negativeClause of contrastClauses.filter(detectNegationCue)) {
+    const negatedTopics = extractNegatedTopicTokens(negativeClause);
+    if (negatedTopics.length === 0) continue;
+    for (const positiveClause of contrastClauses) {
+      if (positiveClause === negativeClause || detectNegationCue(positiveClause)) continue;
+      if (detectOptionalOrConditionalCues(positiveClause).length > 0) continue;
+      if (tokensOverlapStrong(negatedTopics, extractTopicTokens(positiveClause))) return true;
+    }
+  }
+
+  if (spans.length < 2) return false;
   const targetIsNegative = detectNegationCue(targetSentence);
 
   if (targetIsNegative) {
