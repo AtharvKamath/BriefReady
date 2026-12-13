@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/shared/verification.test.ts src/shared/round3.test.ts src/shared/riskTraceability.test.ts src/shared/clarificationIntegrity.test.ts src/shared/mixedClarification.test.ts src/shared/traceabilityConsistency.test.ts src/shared/releaseCleanup.test.ts server/geminiService.test.ts"
+    "test": "tsx --test src/shared/verification.test.ts src/shared/round3.test.ts src/shared/riskTraceability.test.ts src/shared/clarificationIntegrity.test.ts src/shared/mixedClarification.test.ts src/shared/traceabilityConsistency.test.ts src/shared/releaseCleanup.test.ts server/geminiService.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

@@ -88,7 +88,7 @@ export function RiskAssessmentTab({
   const severityStyles = (severity: RiskSeverity) => {
     if (severity === 'High') {
       return {
-        text: 'text-rose-700 dark:text-rose-400',
+        text: 'text-rose-800 dark:text-rose-300',
         border: 'border-rose-200 dark:border-rose-900/60',
         bg: 'bg-rose-50/70 dark:bg-rose-950/30',
         Icon: AlertOctagon,
@@ -96,7 +96,7 @@ export function RiskAssessmentTab({
     }
     if (severity === 'Medium') {
       return {
-        text: 'text-amber-700 dark:text-amber-400',
+        text: 'text-amber-800 dark:text-amber-300',
         border: 'border-amber-200 dark:border-amber-900/60',
         bg: 'bg-amber-50/70 dark:bg-amber-950/30',
         Icon: AlertTriangle,
@@ -131,10 +131,10 @@ export function RiskAssessmentTab({
           }
           className="flex w-full items-start gap-2 rounded-lg border border-teal-200/80 bg-teal-50/50 px-3 py-2 text-left text-xs transition-colors hover:bg-teal-50 dark:border-teal-900/50 dark:bg-teal-950/20 dark:hover:bg-teal-950/40"
         >
-          <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
+          <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-800 dark:text-[#2DD4BF]" />
           <div className="min-w-0 flex-1">
             <p className="font-medium text-teal-950 dark:text-teal-100">&ldquo;{ev.quote}&rdquo;</p>
-            <p className="mt-0.5 text-[11px] text-[#0F766E] dark:text-[#14B8A6]">
+            <p className="mt-0.5 text-[11px] text-teal-800 dark:text-[#2DD4BF]">
               From Clarification Answer{ev.sourceQuestionId ? ` (${ev.sourceQuestionId})` : ''} ·
               Verified verbatim · Click to inspect clarification evidence
             </p>
@@ -154,10 +154,10 @@ export function RiskAssessmentTab({
         }
         className="flex w-full items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3 py-2 text-left text-xs transition-colors hover:bg-amber-50 disabled:cursor-default disabled:opacity-80 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40"
       >
-        <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+        <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-800 dark:text-amber-300" />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-amber-950 dark:text-amber-100">&ldquo;{ev.quote}&rdquo;</p>
-          <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+          <p className="mt-0.5 text-[11px] text-amber-800 dark:text-amber-300">
             From Original Client Request ({ev.matchType} match)
             {clickable ? ' · Click to highlight on left' : ''}
           </p>
@@ -174,7 +174,7 @@ export function RiskAssessmentTab({
           <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
             Scope-Risk &amp; Contradiction Assessment ({counts.total})
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
             Highlights contradictions, scope creep signals, tight budget/timeline risks, external
             dependencies, and unclear security boundaries backed by verified evidence. Kept separate
             from the Brief Readiness Score formula.
@@ -200,11 +200,11 @@ export function RiskAssessmentTab({
       {/* Severity Summary Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Risks</p>
+          <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Total Risks</p>
           <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#0F172A] dark:text-white">
             {counts.total}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
             {counts.open} open · {counts.resolved} resolved
           </p>
         </div>
@@ -217,7 +217,7 @@ export function RiskAssessmentTab({
               : 'border-slate-200 bg-white hover:border-rose-300 dark:border-slate-800 dark:bg-slate-900'
           }`}
         >
-          <p className="flex items-center gap-1 text-xs font-medium text-rose-700 dark:text-rose-400">
+          <p className="flex items-center gap-1 text-xs font-medium text-rose-800 dark:text-rose-300">
             <AlertOctagon className="h-3.5 w-3.5" />
             High Severity
           </p>
@@ -234,7 +234,7 @@ export function RiskAssessmentTab({
               : 'border-slate-200 bg-white hover:border-amber-300 dark:border-slate-800 dark:bg-slate-900'
           }`}
         >
-          <p className="flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+          <p className="flex items-center gap-1 text-xs font-medium text-amber-800 dark:text-amber-300">
             <AlertTriangle className="h-3.5 w-3.5" />
             Medium Severity
           </p>
@@ -251,7 +251,7 @@ export function RiskAssessmentTab({
               : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900'
           }`}
         >
-          <p className="flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+          <p className="flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300">
             <Info className="h-3.5 w-3.5" />
             Low Severity
           </p>
@@ -264,7 +264,7 @@ export function RiskAssessmentTab({
       {/* Category Filter Row */}
       {presentCategories.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-medium text-slate-500 dark:text-slate-400">Filter category:</span>
+          <span className="font-medium text-slate-600 dark:text-slate-300">Filter category:</span>
           <button
             type="button"
             onClick={() => setSelectedCategory('All')}
@@ -344,11 +344,11 @@ export function RiskAssessmentTab({
                       <SevIcon className="h-3.5 w-3.5" />
                       {risk.severity} Severity
                     </span>
-                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                    <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                       ·
                     </span>
-                    <span className="font-mono text-slate-500 dark:text-slate-400">{risk.id}</span>
-                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                    <span className="font-mono text-slate-600 dark:text-slate-300">{risk.id}</span>
+                    <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                       ·
                     </span>
                     <span className="font-medium text-slate-700 dark:text-slate-300">
@@ -359,11 +359,11 @@ export function RiskAssessmentTab({
                   <span
                     className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                       isResolved
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
                         : risk.dependencyState === 'decision_resolved_dependency_pending'
                           ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
                           : risk.status === 'Open'
-                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
+                            ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
                             : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
                     }`}
                   >
@@ -389,12 +389,12 @@ export function RiskAssessmentTab({
 
                 {(risk.relatedRequirements.length > 0 ||
                   (risk.relatedRequirementIds && risk.relatedRequirementIds.length > 0)) && (
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    <strong className="font-medium text-slate-700 dark:text-slate-300">
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    <strong className="font-medium text-slate-800 dark:text-slate-200">
                       Related requirements:
                     </strong>{' '}
                     {risk.relatedRequirementIds && risk.relatedRequirementIds.length > 0 && (
-                      <span className="mr-1.5 font-mono font-semibold text-[#0F766E] dark:text-[#14B8A6]">
+                      <span className="mr-1.5 font-mono font-semibold text-teal-800 dark:text-[#2DD4BF]">
                         [{risk.relatedRequirementIds.join(', ')}]
                       </span>
                     )}
@@ -405,7 +405,7 @@ export function RiskAssessmentTab({
                 {/* Verified Supporting Evidence (Paired for contradictions) */}
                 {risk.supportingEvidence.length > 0 && (
                   <div className="mt-3 space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
                       {risk.category === 'Contradictory Requirements'
                         ? 'Conflicting Evidence Quotes'
                         : 'Verified Supporting Evidence'}
@@ -459,8 +459,8 @@ export function RiskAssessmentTab({
                     {risk.explanation}
                   </p>
                   {risk.originalExplanation && risk.originalExplanation !== risk.explanation && (
-                    <p className="text-slate-500 dark:text-slate-400">
-                      <strong className="font-medium text-slate-600 dark:text-slate-300">
+                    <p className="text-slate-600 dark:text-slate-300">
+                      <strong className="font-medium text-slate-800 dark:text-slate-200">
                         Original risk context:
                       </strong>{' '}
                       {risk.originalExplanation}
@@ -480,7 +480,7 @@ export function RiskAssessmentTab({
 
                 {/* Targeted Clarification Question + Action */}
                 <div className="mt-3 flex flex-col gap-2.5 border-t border-slate-100 pt-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs text-[#0F766E] dark:text-[#14B8A6]">
+                  <p className="text-xs text-teal-800 dark:text-[#2DD4BF]">
                     <strong className="font-semibold">Targeted clarification question:</strong>{' '}
                     {risk.clarificationQuestion}
                   </p>
@@ -490,7 +490,7 @@ export function RiskAssessmentTab({
                       onClick={() =>
                         onJumpToClarification(risk.id, risk.clarificationQuestion, risk.stableId)
                       }
-                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#0F766E]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-teal-50 dark:border-[#14B8A6]/40 dark:bg-slate-900 dark:text-[#14B8A6] dark:hover:bg-teal-950/30"
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#0F766E]/30 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-50 dark:border-[#14B8A6]/40 dark:bg-slate-900 dark:text-[#2DD4BF] dark:hover:bg-teal-950/30"
                     >
                       Answer in Clarification Workspace
                       <ArrowRight className="h-3.5 w-3.5" />

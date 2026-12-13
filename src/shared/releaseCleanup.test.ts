@@ -1,10 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
+  classifyQuestionDecisionKey,
+  deduplicateClientQuestions,
   formatBriefToMarkdown,
+  isDirectBudgetAmountOrRangeQuestion,
   reconcileDeliverables,
   validateCrossReferencesAndConsistency,
 } from './verification.ts';
+import { analyzeRequestRuleBased } from './ruleBasedFallback.ts';
+import { reanalyzeRequestRuleBased } from './clarification.ts';
 import {
   extractReviewerEditDelta,
   generateProjectBriefPdfBytes,
@@ -1047,3 +1054,225 @@ test('REL-08: Labels trailing reviewer notes under Reviewer Notes instead of Sco
     assert.ok(!rawPdfText.includes('13. Scope-Risk & Contradiction Assessment (0):'));
   }
 });
+
+// ---------------------------------------------------------------------------
+// POL-01..04: Production Polish Regressions (Budget vs Low-Cost Hosting + Sequential Numbering)
+// ---------------------------------------------------------------------------
+test('POL-01: Missing budget requires a direct budget amount/range question and is never replaced by a low-cost hosting question', () => {
+  const hostingQuestion = {
+    id: 'Q1',
+    question: 'What does low-cost hosting mean to you (provider preference or monthly cost tier)?',
+    priority: 'High' as const,
+    relatedItemIds: ['M1'], // even if erroneously linked to M1 (Project Budget)!
+    relatedTopic: 'Low-cost hosting / Budget',
+    whyItMatters: 'Clarifies hosting infrastructure expectations.',
+    decisionKey: 'decision:budget', // even if upstream mis-tagged as decision:budget!
+  };
+
+  assert.equal(isDirectBudgetAmountOrRangeQuestion(hostingQuestion), false);
+  assert.equal(classifyQuestionDecisionKey(hostingQuestion), 'decision:hosting');
+
+  const analysis = makeBaseAnalysis({
+    originalRequest:
+      'Build a website for our tutoring academy with course listings, contact form, and low-cost hosting.',
+    missingInformation: [
+      {
+        id: 'M1',
+        title: 'Project Budget',
+        category: 'Budget & Acceptance',
+        whyItMatters: 'Defines feasible scope and engineering architecture.',
+        suggestedQuestion: 'What does low-cost hosting mean?', // deliberately non-budget wording
+        priority: 'Medium',
+      },
+      {
+        id: 'M2',
+        title: 'Hosting & Deployment Environment',
+        category: 'Tech & Hosting',
+        whyItMatters: 'Needed for infrastructure setup.',
+        suggestedQuestion: hostingQuestion.question,
+        priority: 'Medium',
+      },
+    ],
+    clientQuestions: [hostingQuestion],
+    pendingDecisions: ['Project Budget — not specified', 'Hosting — low-cost requested'],
+  });
+
+  const validated = validateCrossReferencesAndConsistency(analysis);
+
+  const directBudgetQs = validated.clientQuestions.filter((q) =>
+    isDirectBudgetAmountOrRangeQuestion(q)
+  );
+  const hostingQs = validated.clientQuestions.filter((q) =>
+    /host/i.test(`${q.relatedTopic} ${q.question}`)
+  );
+
+  assert.ok(
+    directBudgetQs.length >= 1,
+    `Expected a direct budget amount or range question alongside low-cost hosting, got: ${JSON.stringify(validated.clientQuestions.map((q) => q.question))}`
+  );
+  assert.equal(directBudgetQs[0].priority, 'High');
+  assert.match(directBudgetQs[0].question, /budget\s+(?:amount|or\s+budget\s+range|range)/i);
+  assert.ok(hostingQs.length >= 1, 'Low-cost hosting question must also remain preserved under hosting');
+});
+
+test('POL-02: Deduplicating client questions preserves BOTH low-cost hosting and direct project budget questions separately', () => {
+  const lowCostHostingQ = {
+    id: 'Q1',
+    question: 'Which low-cost hosting provider or monthly hosting cost tier do you prefer?',
+    priority: 'High' as const,
+    relatedItemIds: ['M2'],
+    relatedTopic: 'Budget & Hosting: Low-cost hosting',
+    whyItMatters: 'Defines hosting cost expectations.',
+    sourceType: 'risk' as const,
+  };
+  const projectBudgetQ = {
+    id: 'Q2',
+    question: 'What is the approved budget or budget range for this project?',
+    priority: 'Medium' as const,
+    relatedItemIds: ['M1'],
+    relatedTopic: 'Project Budget',
+    whyItMatters: 'Defines total development budget.',
+    sourceType: 'requirement' as const,
+  };
+
+  assert.equal(classifyQuestionDecisionKey(lowCostHostingQ), 'decision:hosting');
+  assert.equal(classifyQuestionDecisionKey(projectBudgetQ), 'decision:budget');
+
+  const deduped = deduplicateClientQuestions([lowCostHostingQ, projectBudgetQ]);
+  assert.equal(deduped.length, 2, 'Low-cost hosting must never merge with or replace project budget');
+  assert.ok(deduped.some((q) => isDirectBudgetAmountOrRangeQuestion(q)));
+  assert.ok(deduped.some((q) => /low-cost hosting/i.test(q.question)));
+});
+
+test('POL-03: Rule-based fallback emits direct High-priority budget question for low-cost hosting prompts and retains it if only hosting is answered', () => {
+  const prompt =
+    'We need a responsive clinic website with doctor profiles, appointment inquiry form, and low-cost hosting. Do not include online payment.';
+  const round0 = analyzeRequestRuleBased(prompt, 'Test fallback');
+
+  const budgetQ = round0.clientQuestions.find((q) => isDirectBudgetAmountOrRangeQuestion(q));
+  assert.ok(budgetQ, 'Rule-based fallback must include a direct budget amount/range question');
+  assert.equal(budgetQ.priority, 'High');
+  assert.ok(
+    round0.clientQuestions.some((q) => /host|low-cost|affordable/i.test(`${q.relatedTopic} ${q.question}`)),
+    'Hosting / affordable clarification question should remain separate'
+  );
+
+  // Answering ONLY a hosting/deployment question with monthly hosting spend must NOT clear missing project budget
+  const hostingAnswerQ = round0.clientQuestions.find((q) =>
+    /host/i.test(`${q.relatedTopic} ${q.question}`)
+  );
+  assert.ok(hostingAnswerQ);
+  const round1 = reanalyzeRequestRuleBased({
+    originalRequest: prompt,
+    clarificationRound: 1,
+    fallbackReason: 'Test fallback',
+    previousRequirements: [
+      ...round0.confirmedRequirements.map((c) => ({
+        id: c.id,
+        stableId: c.stableId,
+        title: c.title,
+        category: c.category,
+        status: 'confirmed' as const,
+        supportingQuote: c.supportingQuote,
+        isExclusion: c.isExclusion,
+        constraintKind: c.constraintKind,
+      })),
+      ...round0.unclearRequirements.map((u) => ({
+        id: u.id,
+        stableId: u.stableId,
+        title: u.title,
+        category: u.category,
+        status: 'unclear' as const,
+        supportingQuote: u.supportingQuote,
+        explanation: u.explanation,
+        suggestedQuestion: u.suggestedQuestion,
+      })),
+      ...round0.missingInformation.map((m) => ({
+        id: m.id,
+        stableId: m.stableId,
+        title: m.title,
+        category: m.category,
+        status: 'missing' as const,
+        whyItMatters: m.whyItMatters,
+        suggestedQuestion: m.suggestedQuestion,
+        priority: m.priority,
+      })),
+    ],
+    previousQuestions: round0.clientQuestions.map((q) => ({
+      id: q.id,
+      stableId: q.stableId,
+      decisionKey: q.decisionKey,
+      question: q.question,
+      priority: q.priority,
+      relatedTopic: q.relatedTopic,
+      relatedRequirementStableIds: q.relatedRequirementStableIds,
+    })),
+    usedQuestionIds: round0.clientQuestions.map((q) => q.id),
+    nextQuestionNumber: round0.clientQuestions.length + 1,
+    answers: [
+      {
+        answerId: 'ans_hosting',
+        questionId: hostingAnswerQ.id,
+        questionStableId: hostingAnswerQ.stableId,
+        decisionKey: hostingAnswerQ.decisionKey,
+        questionText: hostingAnswerQ.question,
+        relatedTopic: hostingAnswerQ.relatedTopic,
+        status: 'answered',
+        answerText: 'Use Hostinger shared hosting at around INR 250/month; we already own the domain.',
+        updatedAt: '2026-12-12T10:00:00.000Z',
+      },
+    ],
+  });
+
+  assert.ok(
+    round1.clientQuestions.some((q) => isDirectBudgetAmountOrRangeQuestion(q)),
+    'Overall project budget question must remain open when only monthly hosting preference was answered'
+  );
+  assert.ok(
+    round1.missingInformation.some((m) => /budget/i.test(m.title)),
+    'Missing project budget must stay tracked in missingInformation'
+  );
+});
+
+test('POL-04: Final Brief website headings, Markdown brief, and PDF export preserve sequential numbering without duplicate section 8', () => {
+  const finalBriefPath = path.resolve(process.cwd(), 'src/components/FinalBriefSection.tsx');
+  const finalBriefSrc = fs.readFileSync(finalBriefPath, 'utf8');
+  const headingMatches = Array.from(
+    finalBriefSrc.matchAll(/<h5[^>]*>\s*(\d+)\.\s*([^<\n({]+)/g),
+    (m) => `${m[1]}. ${m[2].replace(/&amp;/g, '&').trim()}`
+  );
+
+  assert.deepEqual(headingMatches, [
+    '1. Project Overview',
+    '2. Original Client Request',
+    '3. Project Objectives',
+    '4. Confirmed Requirements',
+    '5. Unclear Requirements',
+    '6. Missing Information',
+    '7. Scope-Risk & Contradiction Assessment',
+    '8. Deliverables Checklist',
+    '9. Client Clarification Questions',
+    '10. Known Constraints',
+    '11. Pending Decisions',
+    '12. Brief Readiness Score',
+    '13. Recommended Next Steps',
+  ]);
+
+  const md = formatBriefToMarkdown(makeBaseAnalysis());
+  for (let num = 1; num <= 13; num++) {
+    assert.ok(
+      new RegExp(`^## ${num}\\. `, 'm').test(md),
+      `Markdown brief must contain sequential section header "## ${num}."`
+    );
+  }
+
+  const pdfResult = generateProjectBriefPdfBytes({
+    analysis: makeBaseAnalysis(),
+    customBriefText: null,
+    clarificationHistory: [],
+  });
+  assert.ok(pdfResult.ok, 'PDF export must succeed');
+  const pdfHeader = Buffer.from(pdfResult.bytes.slice(0, 8)).toString('ascii');
+  assert.ok(pdfHeader.startsWith('%PDF-'), 'PDF export must produce valid PDF bytes');
+});
+

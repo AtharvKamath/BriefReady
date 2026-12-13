@@ -6,6 +6,8 @@ import {
 } from '../src/shared/schema.ts';
 import {
   assembleBriefAnalysis,
+  classifyCanonicalRequirementDomains,
+  hasExplicitBudgetAmountOrRange,
   incorporateClarificationAnswers,
   reconcileWithAuthoritativePreviousRequirements,
   runDeterministicGates,
@@ -299,8 +301,8 @@ CATEGORIES: Goal & Audience | Pages & Screens | Features & Functionality | Conte
 RULES:
 1. confirmedRequirements: ONLY explicit, unambiguous requirements or explicit exclusions/constraints (set isExclusion=true for "Do not...", "Must not...", "Should not...", "No...", "Exclude...", "Without...", "Not required", "Never collect...", "Must avoid..."). Evaluate MIXED positive + negative statements clause by clause: keep the positive clause as a positive confirmed requirement (isExclusion=false, citing the positive clause verbatim) and the negative clause as a separate confirmed exclusion/constraint (isExclusion=true, citing the negative clause verbatim). Distinguish missing reference material ("we do not have example/reference websites") from feature exclusions: NEVER mark Visual Design or a positive preference as excluded because example websites are unavailable — record missing references separately in constraints. Every supportingQuote MUST be an exact verbatim substring from either the original request or an answered clarification response, preserving complete meaning including negation (e.g. "Do not collect location or contacts", NEVER a clipped fragment like "or contacts"). Separate concrete features from subjective adjectives ("modern website" -> Confirmed "Website" + Unclear "modern"). NEVER put optional/conditional ("maybe", "if possible") or unresolved contradictory items here. NEVER treat skipped or "Not decided yet" answers as confirmed requirements.
 2. unclearRequirements: Mentioned items that are subjective, vague, hedged, optional, conditional, or directly conflicting (e.g. "Include a blog" AND "must not include a blog" -> put conflicting topic in unclearRequirements unless resolved by a clarification answer). Exact verbatim supportingQuote required.
-3. missingInformation: Project-relevant decisions genuinely omitted (budget, exact deadline, target audience, platforms/hosting, content owner, acceptance criteria). Never flag items already explicitly stated or already answered clearly in clarification answers. May be [] if comprehensive.
-4. clientQuestions: Generate 4 to 8 deduplicated, project-specific questions prioritized High/Medium/Low covering unresolved Unclear, Missing, and Risk items. Emit ONLY ONE question per underlying decision (e.g. never ask two separate questions about whether to include a conflicting blog). Do NOT ask whether an unambiguously excluded feature should be included unless a contradiction exists. Do NOT repeat questions already clearly answered in clarification answers.
+3. missingInformation: Project-relevant decisions genuinely omitted (budget, exact deadline, target audience, platforms/hosting, content owner, acceptance criteria). Phrases like "low-cost hosting", "affordable", or "limited budget" do NOT specify a concrete budget amount or range — still flag missing overall project budget when no numeric budget amount/range is stated. Never flag items already explicitly stated or already answered clearly in clarification answers. May be [] if comprehensive.
+4. clientQuestions: Generate 4 to 8 deduplicated, project-specific questions prioritized High/Medium/Low covering unresolved Unclear, Missing, and Risk items. When a project budget amount/range is missing, always include a dedicated High-priority question asking directly for the approved budget amount or budget range separately from any hosting or "low-cost hosting" question. Emit ONLY ONE question per underlying decision (e.g. never ask two separate questions about whether to include a conflicting blog). Do NOT ask whether an unambiguously excluded feature should be included unless a contradiction exists. Do NOT repeat questions already clearly answered in clarification answers.
 5. deliverables: Every confirmed implementation requirement (isExclusion=false) MUST have a matching "confirmed" deliverable with a verbatim supportingEvidence quote. NEVER add excluded features (isExclusion=true) to deliverables — put exclusions/privacy limits in constraints instead. Unrequested/planning deliverables MUST be "proposed" with supportingEvidence: null.
 6. risks: Identify genuine project risks ONLY when backed by verbatim supportingQuotes from the input (return [] if none exist — NEVER invent fake risks!). Categorize accurately: unselected payment gateways, unselected email/SMS providers, external/third-party APIs, external approvals, unavailable datasets, and pending client-provided content/event details MUST be categorized under "Dependency Risks" (NOT "Budget & Scope Risks"). For Contradictory Requirements, include BOTH conflicting verbatim quotes. For Budget & Scope or Timeline & Scope, frame conservatively as potential planning risks requiring clarification (never invent dev hours or make absolute cost judgments). Do NOT flag explicit privacy exclusions ("Do not store Aadhaar") as privacy violations. Mark status "Resolved" ONLY when a clarification answer clearly resolves the risk.
 7. Keep descriptions concise. Never invent facts, budgets, or quotes. Return ONLY valid JSON.`;
@@ -889,6 +891,36 @@ ${requestText}
 
     // Gate 4: Deterministic semantic consistency check (0 extra AI API calls!)
     const gate4 = runDeterministicSemanticGate(gate2And3);
+
+    // Deterministic missing-budget safeguard: if the request lacks an explicit numeric budget
+    // amount/range (e.g. only says "low-cost hosting" or omits budget altogether) and neither
+    // Confirmed, Unclear, nor Missing already tracks overall budget, add Exact project budget range.
+    if (!hasExplicitBudgetAmountOrRange(requestText)) {
+      const hasBudgetTracking =
+        gate4.confirmedRequirements.some(
+          (c) =>
+            !c.isExclusion &&
+            classifyCanonicalRequirementDomains(`${c.title} ${c.description} ${c.supportingQuote}`).includes('budget')
+        ) ||
+        gate4.unclearRequirements.some((u) =>
+          classifyCanonicalRequirementDomains(`${u.title} ${u.explanation}`).includes('budget')
+        ) ||
+        gate2And3.missingInformation.some((m) =>
+          classifyCanonicalRequirementDomains(`${m.title} ${m.suggestedQuestion}`).includes('budget')
+        );
+
+      if (!hasBudgetTracking) {
+        gate2And3.missingInformation.push({
+          id: `M${gate2And3.missingInformation.length + 1}`,
+          title: 'Exact project budget range',
+          category: 'Budget & Acceptance',
+          whyItMatters:
+            'Approved project budget determines architecture scope and realistic Version 1 deliverables.',
+          suggestedQuestion: 'What is the approved budget or budget range for this project?',
+          priority: 'High',
+        });
+      }
+    }
 
     // Round 3: Validate AI risks against verified evidence + deterministic safeguards
     const risks = validateAndEnrichRisks({

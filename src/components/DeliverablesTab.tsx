@@ -159,7 +159,7 @@ export function DeliverablesTab({
                   htmlFor={`deliverable-check-${item.id}`}
                   className={`cursor-pointer text-sm font-semibold ${
                     item.checked
-                      ? 'text-slate-400 line-through dark:text-slate-500'
+                      ? 'text-slate-600 line-through dark:text-slate-300'
                       : 'text-[#0F172A] dark:text-white'
                   }`}
                 >
@@ -170,7 +170,7 @@ export function DeliverablesTab({
                     type="button"
                     onClick={() => startEdit(item)}
                     aria-label={`Edit deliverable "${item.name}"`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-[#0F172A] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-[#0F172A] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                   >
                     <Edit2 className="h-3.5 w-3.5" />
                   </button>
@@ -181,21 +181,21 @@ export function DeliverablesTab({
                       onToast('info', 'Deliverable removed.');
                     }}
                     aria-label={`Delete deliverable "${item.name}"`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-300 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{item.description}</p>
+              <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{item.description}</p>
               {item.linkedRequirementIds && item.linkedRequirementIds.length > 0 && (
-                <p className="mt-1.5 font-mono text-[11px] font-medium text-[#0F766E] dark:text-[#14B8A6]">
+                <p className="mt-1.5 font-mono text-[11px] font-medium text-teal-800 dark:text-[#2DD4BF]">
                   Maps to confirmed requirement{item.linkedRequirementIds.length > 1 ? 's' : ''}:{' '}
                   {item.linkedRequirementIds.join(', ')}
                 </p>
               )}
               {item.supportingEvidence && (
-                <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-300">
                   Verified evidence: &ldquo;{item.supportingEvidence}&rdquo;
                 </p>
               )}
@@ -213,7 +213,7 @@ export function DeliverablesTab({
           <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
             Deliverables Checklist
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
             Tick off items, edit wording, or add deliverables. Proposed items are suggestions and
             are not client-approved commitments.
           </p>
@@ -322,7 +322,7 @@ export function DeliverablesTab({
           </h4>
         </div>
         {confirmedList.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
             No deliverables had direct verified quote evidence yet. Review the proposed deliverables
             below with the client.
           </p>
@@ -334,17 +334,17 @@ export function DeliverablesTab({
       {/* Proposed / Pending Deliverables */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+          <Clock className="h-4 w-4 text-amber-700 dark:text-amber-300" />
           <h4 className="text-sm font-semibold text-[#0F172A] dark:text-white">
             Proposed / Pending Deliverables ({proposedList.length})
           </h4>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-slate-600 dark:text-slate-300">
           Suggested based on the request context. Confirm explicitly with the client before adding
           to a formal scope or contract.
         </p>
         {proposedList.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
             No pending proposed deliverables listed.
           </p>
         ) : (

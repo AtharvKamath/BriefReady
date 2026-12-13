@@ -556,39 +556,39 @@ export function AnalyzerPage({
         >
           {isCheckingStatus && !aiHealth ? (
             <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-600 dark:text-slate-300" />
               <span className="font-medium text-slate-600 dark:text-slate-300">
                 Verifying Gemini AI...
               </span>
             </>
           ) : aiHealth?.connectionStatus === 'connected' ? (
             <>
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              <span className="font-semibold text-emerald-800 dark:text-emerald-300">
                 {aiHealth.connectionLabel}
               </span>
-              <span className="hidden font-mono text-[11px] text-slate-400 dark:text-slate-500 xl:inline">
+              <span className="hidden font-mono text-[11px] text-slate-600 dark:text-slate-300 xl:inline">
                 · {aiHealth.activeModel}
               </span>
             </>
           ) : aiHealth?.connectionStatus === 'quota_exceeded' ? (
             <>
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span className="font-semibold text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+              <span className="font-semibold text-amber-800 dark:text-amber-300">
                 {aiHealth.connectionLabel}
               </span>
             </>
           ) : aiHealth?.connectionStatus === 'config_required' ? (
             <>
-              <KeyRound className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
-              <span className="font-semibold text-rose-700 dark:text-rose-400">
+              <KeyRound className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
+              <span className="font-semibold text-rose-800 dark:text-rose-300">
                 {aiHealth.connectionLabel}
               </span>
             </>
           ) : (
             <>
-              <CloudOff className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
+              <CloudOff className="h-3.5 w-3.5 shrink-0 text-slate-600 dark:text-slate-300" />
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
                 {aiHealth?.connectionLabel ?? 'Gemini AI Temporarily Unavailable'}
               </span>
             </>
@@ -600,7 +600,7 @@ export function AnalyzerPage({
             disabled={isCheckingStatus}
             aria-label="Refresh Gemini AI connection status"
             title="Re-verify Gemini AI connection"
-            className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
             <RefreshCw className={`h-3 w-3 ${isCheckingStatus ? 'animate-spin' : ''}`} />
           </button>
@@ -661,7 +661,7 @@ export function AnalyzerPage({
                       <span className="text-xs font-semibold text-[#0F172A] dark:text-white">
                         {sample.title}
                       </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300">
                         {sample.domain} · {sample.complexity}
                       </span>
                     </button>
@@ -694,7 +694,7 @@ export function AnalyzerPage({
           placeholder='Example: "I need a modern website for my restaurant. It should have online ordering, show our menu and look premium. I want it ready as soon as possible."'
           aria-invalid={Boolean(validationError) || isOverLimit}
           aria-describedby="request-input-helper"
-          className={`mt-3 w-full rounded-xl border bg-[#F8FAFC] p-4 text-sm leading-relaxed text-[#0F172A] placeholder:text-slate-400 focus:outline-none disabled:opacity-60 dark:bg-[#0B1120] dark:text-slate-100 dark:placeholder:text-slate-500 ${
+          className={`mt-3 w-full rounded-xl border bg-[#F8FAFC] p-4 text-sm leading-relaxed text-[#0F172A] placeholder:text-slate-500 focus:outline-none disabled:opacity-60 dark:bg-[#0B1120] dark:text-slate-100 dark:placeholder:text-slate-400 ${
             validationError || isOverLimit
               ? 'border-rose-400 focus:border-rose-500 dark:border-rose-700'
               : 'border-slate-300 focus:border-[#0F766E] dark:border-slate-700 dark:focus:border-[#14B8A6]'
@@ -710,16 +710,16 @@ export function AnalyzerPage({
             <span
               className={`font-mono tabular-nums ${
                 isOverLimit
-                  ? 'font-semibold text-rose-600 dark:text-rose-400'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'font-semibold text-rose-700 dark:text-rose-400'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               {requestText.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()} characters
             </span>
-            <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
+            <span className="text-slate-500 dark:text-slate-400" aria-hidden="true">
               ·
             </span>
-            <span className="text-slate-500 dark:text-slate-400">
+            <span className="text-slate-600 dark:text-slate-300">
               Minimum {MIN_REQUEST_LENGTH} characters (
               {trimmedLength >= MIN_REQUEST_LENGTH
                 ? 'ready'
@@ -744,7 +744,7 @@ export function AnalyzerPage({
               type="button"
               onClick={runAnalysis}
               disabled={isLoading || isRegenerating}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF] dark:disabled:bg-slate-800 dark:disabled:text-slate-300"
             >
               {isLoading ? (
                 <>
@@ -864,7 +864,7 @@ export function AnalyzerPage({
               <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
                 Running BriefReady Clarification &amp; Scope-Risk Pipeline...
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 Extracting structured items with Gemini, validating Zod schema (Gate 1), verifying
                 exact quotes (Gate 2), checking ambiguity &amp; negation rules (Gate 3), semantic
                 consistency (Gate 4), and scope-risk &amp; contradiction detection.
@@ -880,7 +880,7 @@ export function AnalyzerPage({
             ].map((stage) => (
               <div
                 key={stage}
-                className="rounded-lg bg-[#F8FAFC] px-3 py-2.5 text-xs font-medium text-slate-600 dark:bg-[#0B1120] dark:text-slate-300"
+                className="rounded-lg bg-[#F8FAFC] px-3 py-2.5 text-xs font-medium text-slate-700 dark:bg-[#0B1120] dark:text-slate-200"
               >
                 {stage}
               </div>
@@ -967,9 +967,9 @@ export function AnalyzerPage({
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-white">
               Your structured project brief will appear here
             </h2>
-            <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-500 dark:text-slate-400">
+            <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-600 dark:text-slate-300">
               Paste any real or test project request above and click{' '}
-              <strong className="font-semibold text-[#0F172A] dark:text-slate-200">
+              <strong className="font-semibold text-[#0F172A] dark:text-slate-100">
                 Analyze Request
               </strong>
               , or load one of our six sample requests to explore evidence verification, scope-risk

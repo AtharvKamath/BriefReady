@@ -63,9 +63,9 @@ export function QuestionsTab({
   };
 
   const getPriorityStyle = (priority: PriorityLevel) => {
-    if (priority === 'High') return 'text-rose-700 dark:text-rose-400';
-    if (priority === 'Medium') return 'text-amber-700 dark:text-amber-400';
-    return 'text-slate-600 dark:text-slate-400';
+    if (priority === 'High') return 'text-rose-800 dark:text-rose-300';
+    if (priority === 'Medium') return 'text-amber-800 dark:text-amber-300';
+    return 'text-slate-700 dark:text-slate-300';
   };
 
   return (
@@ -75,7 +75,7 @@ export function QuestionsTab({
           <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
             Client Clarification Questions ({filtered.length})
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
             Prioritized questions to send to your client before writing code or quoting effort.
           </p>
         </div>
@@ -114,7 +114,7 @@ export function QuestionsTab({
               }`}
             >
               {level}{' '}
-              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                 ({count})
               </span>
             </button>
@@ -123,7 +123,7 @@ export function QuestionsTab({
       </div>
 
       {filtered.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
           No questions match the selected priority filter.
         </p>
       ) : (
@@ -135,7 +135,7 @@ export function QuestionsTab({
                 key={q.id}
                 className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-semibold text-[#0F172A] dark:text-slate-200">
                       {q.id}
@@ -215,7 +215,7 @@ export function QuestionsTab({
                   </p>
                 )}
 
-                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                   Why it matters: {q.whyItMatters}
                 </p>
               </li>

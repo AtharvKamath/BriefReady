@@ -114,7 +114,7 @@ export function ClarificationWorkspaceTab({
 
   const priorityBadgeClass = (priority: 'High' | 'Medium' | 'Low') => {
     if (priority === 'High') {
-      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900/60';
+      return 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900/60';
     }
     if (priority === 'Medium') {
       return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/60';
@@ -125,21 +125,21 @@ export function ClarificationWorkspaceTab({
   const renderDeltaBadge = (delta: number) => {
     if (delta > 0) {
       return (
-        <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-emerald-800 dark:text-emerald-300">
           <ArrowUpRight className="h-3.5 w-3.5" />+{delta}%
         </span>
       );
     }
     if (delta < 0) {
       return (
-        <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-rose-700 dark:text-rose-400">
+        <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-rose-800 dark:text-rose-300">
           <ArrowDownRight className="h-3.5 w-3.5" />
           {delta}%
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
+      <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
         <Minus className="h-3.5 w-3.5" />
         0%
       </span>
@@ -155,7 +155,7 @@ export function ClarificationWorkspaceTab({
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
               Interactive Client Clarification Workspace
             </h3>
-            <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               Record client replies directly beside each question — you do not need to answer every
               question. Mark undecided items as &ldquo;Not decided yet&rdquo; or &ldquo;Skip&rdquo;
               (skipped/undecided items are never treated as confirmed requirements).
@@ -193,32 +193,32 @@ export function ClarificationWorkspaceTab({
         {/* Progress Counters & Bar */}
         <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-5">
           <div className="rounded-lg bg-[#F8FAFC] p-2.5 dark:bg-[#0B1120]">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Total Questions</p>
+            <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Total Questions</p>
             <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[#0F172A] dark:text-white">
               {progress.total}
             </p>
           </div>
           <div className="rounded-lg bg-emerald-50/70 p-2.5 dark:bg-emerald-950/20">
-            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Answered</p>
-            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
+            <p className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">Answered</p>
+            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
               {progress.answered}
             </p>
           </div>
           <div className="rounded-lg bg-amber-50/70 p-2.5 dark:bg-amber-950/20">
-            <p className="text-[11px] text-amber-700 dark:text-amber-400">Not Decided</p>
-            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-amber-800 dark:text-amber-300">
+            <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">Not Decided</p>
+            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-amber-900 dark:text-amber-200">
               {progress.notDecided}
             </p>
           </div>
           <div className="rounded-lg bg-slate-100/80 p-2.5 dark:bg-slate-800/70">
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">Skipped</p>
-            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-slate-700 dark:text-slate-300">
+            <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Skipped</p>
+            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-slate-800 dark:text-slate-200">
               {progress.skipped}
             </p>
           </div>
           <div className="col-span-2 rounded-lg bg-[#F8FAFC] p-2.5 dark:bg-[#0B1120] sm:col-span-1">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Remaining</p>
-            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+            <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Remaining</p>
+            <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-teal-800 dark:text-[#2DD4BF]">
               {progress.remaining}
             </p>
           </div>
@@ -226,10 +226,10 @@ export function ClarificationWorkspaceTab({
 
         <div>
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-600 dark:text-slate-300">
+            <span className="font-medium text-slate-700 dark:text-slate-300">
               Clarification Completion
             </span>
-            <span className="font-mono font-semibold tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+            <span className="font-mono font-semibold tabular-nums text-teal-800 dark:text-[#2DD4BF]">
               {progress.completionPercent}% answered
             </span>
           </div>
@@ -275,25 +275,25 @@ export function ClarificationWorkspaceTab({
 
           <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
             <div className="rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Confirmed</p>
+              <p className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">Confirmed</p>
               <p className="mt-0.5 font-mono text-sm font-bold text-[#0F172A] dark:text-white">
                 {comparison.originalCounts.confirmed} → {comparison.updatedCounts.confirmed}
               </p>
             </div>
             <div className="rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-[11px] text-amber-700 dark:text-amber-400">Unclear</p>
+              <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">Unclear</p>
               <p className="mt-0.5 font-mono text-sm font-bold text-[#0F172A] dark:text-white">
                 {comparison.originalCounts.unclear} → {comparison.updatedCounts.unclear}
               </p>
             </div>
             <div className="rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-[11px] text-rose-700 dark:text-rose-400">Missing</p>
+              <p className="text-[11px] font-medium text-rose-800 dark:text-rose-300">Missing</p>
               <p className="mt-0.5 font-mono text-sm font-bold text-[#0F172A] dark:text-white">
                 {comparison.originalCounts.missing} → {comparison.updatedCounts.missing}
               </p>
             </div>
             <div className="rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-[11px] text-slate-600 dark:text-slate-400">Open Risks</p>
+              <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Open Risks</p>
               <p className="mt-0.5 font-mono text-sm font-bold text-[#0F172A] dark:text-white">
                 {comparison.originalCounts.openRisks} → {comparison.updatedCounts.openRisks}
               </p>
@@ -437,12 +437,12 @@ export function ClarificationWorkspaceTab({
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
                         tr.outcome === 'confirmed'
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                          ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
                           : tr.outcome === 'exclusion'
                             ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
                             : tr.outcome === 'still_unclear'
                               ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                       }`}
                     >
                       {tr.outcome === 'confirmed'
@@ -466,7 +466,7 @@ export function ClarificationWorkspaceTab({
                       ];
                       if (targets.length === 0) return null;
                       return (
-                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
                           → {targets.join(', ')}
                         </span>
                       );
@@ -558,7 +558,7 @@ export function ClarificationWorkspaceTab({
             type="button"
             onClick={handleRegenerateClick}
             disabled={isRegenerating}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-800 dark:disabled:text-slate-300"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Retry Update
@@ -702,19 +702,19 @@ export function ClarificationWorkspaceTab({
                         Risk Resolution
                       </span>
                     )}
-                    <span className="text-slate-500 dark:text-slate-400">{q.relatedTopic}</span>
+                    <span className="text-slate-600 dark:text-slate-300">{q.relatedTopic}</span>
                   </div>
 
                   {/* Answer Status Indicator */}
                   <span
                     className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
                       status === 'answered'
-                        ? 'text-emerald-700 dark:text-emerald-400'
+                        ? 'text-emerald-800 dark:text-emerald-300'
                         : status === 'not_decided'
-                          ? 'text-amber-700 dark:text-amber-400'
+                          ? 'text-amber-800 dark:text-amber-300'
                           : status === 'skipped'
-                            ? 'text-slate-500 dark:text-slate-400'
-                            : 'text-slate-400 dark:text-slate-500'
+                            ? 'text-slate-700 dark:text-slate-300'
+                            : 'text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     {status === 'answered' ? (
@@ -744,8 +744,8 @@ export function ClarificationWorkspaceTab({
                 <p className="mt-2.5 text-sm font-semibold leading-snug text-[#0F172A] dark:text-white">
                   {q.question}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  <strong className="font-medium text-slate-700 dark:text-slate-300">
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  <strong className="font-medium text-slate-800 dark:text-slate-200">
                     Why it matters:
                   </strong>{' '}
                   {q.whyItMatters}
@@ -754,7 +754,7 @@ export function ClarificationWorkspaceTab({
                 {/* Quick Choice / Yes-No Suggestions where relevant */}
                 {!isReadOnlySnapshot && inputMeta.suggestedChoices.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
                       Quick select:
                     </span>
                     {inputMeta.suggestedChoices.map((choice) => {
@@ -818,7 +818,7 @@ export function ClarificationWorkspaceTab({
                         ? 'Switch to Latest Analysis to answer questions.'
                         : 'Type the client’s answer here (short or detailed response)...'
                     }
-                    className="w-full rounded-lg border border-slate-300 bg-[#F8FAFC] p-3 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#0F766E] focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-[#0B1120] dark:text-slate-100 dark:focus:border-[#14B8A6]"
+                    className="w-full rounded-lg border border-slate-300 bg-[#F8FAFC] p-3 text-sm text-[#0F172A] placeholder:text-slate-500 focus:border-[#0F766E] focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-[#0B1120] dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-[#14B8A6]"
                   />
                 </div>
 
@@ -876,7 +876,7 @@ export function ClarificationWorkspaceTab({
                     </div>
 
                     {answerText.length > 0 && (
-                      <span className="font-mono text-[11px] text-slate-400">
+                      <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
                         {answerText.length}/{MAX_CLARIFICATION_ANSWER_LENGTH}
                       </span>
                     )}
@@ -906,7 +906,7 @@ export function ClarificationWorkspaceTab({
             type="button"
             disabled={isRegenerating || progress.answered === 0}
             onClick={handleRegenerateClick}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF]"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF] dark:disabled:bg-slate-800 dark:disabled:text-slate-300"
           >
             {isRegenerating ? (
               <>

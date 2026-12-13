@@ -29,8 +29,8 @@ export function ExamplesPage({ onUseExample }: ExamplesPageProps) {
             className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
           >
             <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-medium text-[#0F766E] dark:text-[#14B8A6]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <span className="font-medium text-teal-800 dark:text-[#2DD4BF]">
                   {sample.domain}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -40,7 +40,7 @@ export function ExamplesPage({ onUseExample }: ExamplesPageProps) {
               <h2 className="mt-2 text-lg font-bold text-[#0F172A] dark:text-white">
                 {sample.title}
               </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 {sample.summary}
               </p>
 
@@ -48,9 +48,9 @@ export function ExamplesPage({ onUseExample }: ExamplesPageProps) {
                 &ldquo;{sample.requestText}&rdquo;
               </blockquote>
 
-              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
                 Key vague or risky phrasing:{' '}
-                <span className="font-medium text-slate-700 dark:text-slate-300">
+                <span className="font-medium text-slate-800 dark:text-slate-200">
                   {sample.vagueCues.join(', ')}
                 </span>
               </p>
