@@ -20,11 +20,11 @@ export function Footer({ onNavigate, hasLocalData, onClearLocalData }: FooterPro
                 Brief<span className="text-[#0F766E] dark:text-[#14B8A6]">Ready</span>
               </span>
             </div>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               AI-Powered Project Requirement Clarification System built by Team NEXORA (MITE) for
               CodeAstra India 2026 — Round 3 Final Build, organized by We Code Coders.
             </p>
-            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               Privacy note: Requests are analyzed server-side via Google Gemini with no server
               database. Active project drafts and results are stored locally in this browser
               (unencrypted) for refresh recovery — avoid pasting passwords, API keys, or
@@ -75,7 +75,7 @@ export function Footer({ onNavigate, hasLocalData, onClearLocalData }: FooterPro
               <button
                 type="button"
                 onClick={onClearLocalData}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 dark:border-slate-700 dark:text-slate-200 dark:hover:border-rose-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Clear Saved Project Data
@@ -84,7 +84,7 @@ export function Footer({ onNavigate, hasLocalData, onClearLocalData }: FooterPro
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400 sm:flex-row">
+        <div className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300 sm:flex-row">
           <p>Team NEXORA · MITE · BriefReady (Round 3 Final Build)</p>
           <p>All AI outputs are drafts and require human verification with the client.</p>
         </div>

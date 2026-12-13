@@ -2785,7 +2785,7 @@ export function classifyCanonicalRequirementDomains(text: string): string[] {
       lower
     );
   const hasBudget =
-    /\b(budget|cost\s+(?:cap|limit|range)|pricing\s+cap|total\s+spend|inr\s*\d|usd\s*\d|₹\s*\d|\$\s*\d|rupees?)\b/.test(
+    /\b(budget|cost\s+(?:cap|limit|range)|price\s+(?:cap|limit|range)|pricing\s+cap|spending\s+(?:cap|limit|range)|total\s+spend|inr\s*\d|usd\s*\d|₹\s*\d|\$\s*\d|rupees?)\b/.test(
       lower
     );
   const hasTimeline =
@@ -2890,6 +2890,23 @@ export function extractConfirmedDomainsFromAnswer(ans: Pick<ClarificationAnswer,
   }
   if (answerSpecifiesPaymentIntegrationStrategy(ans.answerText)) {
     domains.add('payment_provider');
+  }
+
+  // Answering a hosting / low-cost hosting question (e.g. "Hostinger at INR 200/month")
+  // must never resolve or erase the separate overall missing project budget.
+  const isPureHostingAnswer =
+    HOSTING_DEPLOYMENT_TOPIC_RE.test(`${ans.relatedTopic} ${ans.questionText}`) &&
+    !isDirectBudgetAmountOrRangeQuestion({
+      question: ans.questionText,
+      relatedTopic: ans.relatedTopic,
+    });
+  if (
+    isPureHostingAnswer &&
+    !/\b(?:overall|total|project|development|approved)\s+(?:project\s+)?budget\b/i.test(
+      confirmedOrExcludedText
+    )
+  ) {
+    domains.delete('budget');
   }
 
   // Never allow an explicitly unresolved domain to appear as confirmed
@@ -4867,20 +4884,109 @@ function extractQuestionScopeTopics(text: string): string[] {
   return extractSpecificDomainTokens(text).filter((t) => !QUESTION_META_TOKEN_RE.test(t));
 }
 
+const HOSTING_DEPLOYMENT_TOPIC_RE =
+  /\b(host|hosting|deploy|deployment|domain|cloud\s+provider|server\s+infrastructure|shared\s+hosting|vps|vercel|netlify|render|aws|digitalocean|godaddy)\b/i;
+
+const OVERALL_PROJECT_BUDGET_ASK_RE =
+  /\b(?:overall|total|approved|confirmed|project|development|allocated)\s+(?:project\s+)?budget(?:\s+(?:amount|range|cap|ceiling|limit))?\b|\bbudget\s+(?:amount|range|cap|ceiling|limit)\s+for\s+(?:this|the)\s+project\b|\bwhat\s+is\s+(?:your|the)\s+(?:project\s+)?budget\s*(?:range\s*)?for\s+(?:this|the)\s+project\b/i;
+
+/**
+ * Returns true when source text explicitly states a numeric budget amount or range
+ * (e.g. "INR 40,000", "$1,500-$2,500", "Rs. 25k"). Subjective cost phrases such as
+ * "low-cost hosting" or "affordable" return false.
+ */
+export function hasExplicitBudgetAmountOrRange(text: string): boolean {
+  return /(\$|₹|€|£|rs\.?|inr|usd)\s*\d|\b\d[\d,.]*\s*(?:k|lakh|lakhs|cr|crore|crores|thousand|million|dollars?|rupees?|inr|usd)\b|\bbudget\s*(?:is|of|around|approx(?:imately)?|capped\s+at|under|within|up\s+to|between|:)\s*(?:inr|usd|rs\.?|\$|₹)?\s*\d/i.test(
+    text
+  );
+}
+
+/**
+ * Returns true ONLY when a clarification question directly asks for the project's
+ * budget amount, budget range, cap, or spending limit. Low-cost hosting questions
+ * and generic subjective-wording questions (e.g. "what does low-cost hosting mean?")
+ * return false so they can never substitute for or replace a missing budget question.
+ */
+export function isDirectBudgetAmountOrRangeQuestion(
+  qOrText: Pick<ClientQuestion, 'question' | 'relatedTopic'> | string
+): boolean {
+  const questionOnly = typeof qOrText === 'string' ? qOrText : qOrText.question;
+  const combined =
+    typeof qOrText === 'string' ? qOrText : `${qOrText.relatedTopic} ${qOrText.question}`;
+  const qLower = questionOnly.toLowerCase();
+  const combinedLower = combined.toLowerCase();
+
+  // A hosting / low-cost hosting question must never satisfy or replace the overall budget question
+  if (
+    HOSTING_DEPLOYMENT_TOPIC_RE.test(combinedLower) &&
+    !OVERALL_PROJECT_BUDGET_ASK_RE.test(qLower)
+  ) {
+    return false;
+  }
+
+  if (
+    /\b(?:hosting|server|cloud|domain)\s+(?:budget|cost|price|pricing|fee|tier|plan)\b/i.test(
+      qLower
+    ) &&
+    !OVERALL_PROJECT_BUDGET_ASK_RE.test(qLower)
+  ) {
+    return false;
+  }
+
+  if (
+    /\b(budget(?:\s+(?:amount|range|cap|ceiling|limit|allocation|figure|estimate|bracket))?|price\s+range|cost\s+range|spending\s+(?:limit|cap|range)|total\s+(?:project\s+)?(?:cost|budget))\b/i.test(
+      qLower
+    )
+  ) {
+    if (
+      /\bwhat\s+(?:do\s+you\s+mean|does|specific,?\s+measurable\s+criteria)\b/i.test(qLower) &&
+      !/\b(amount|range|cap|ceiling|limit|figure|inr|usd|rupees?|dollars?|₹|\$)\b/i.test(qLower)
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  if (
+    /\bhow\s+much\b[^?.]{0,35}\b(?:budget|spend|allocate|invest|available\s+for\s+(?:this|the)\s+project)\b/i.test(
+      qLower
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    /\bbudget\b/i.test(combinedLower) &&
+    /\b(amount|range|cap|ceiling|limit|figure|inr|usd|rupees?|dollars?|₹|\$)\b/i.test(qLower)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Classifies a clarification question into a canonical decision intent key so duplicate
  * questions about the exact same underlying decision merge cleanly while distinct
- * decisions (e.g. budget vs timeline, inclusion vs content frequency, payment vs email provider)
- * stay separate.
+ * decisions (e.g. budget vs timeline, inclusion vs content frequency, payment vs email provider,
+ * and low-cost hosting vs overall project budget) stay separate.
  */
 export function classifyQuestionDecisionKey(
   q: ClientQuestion,
   activeContradictionTopics: Set<string> = new Set()
 ): string | null {
-  if (q.decisionKey) return q.decisionKey;
-
   const combined = `${q.relatedTopic} ${q.question}`.toLowerCase();
   const qLower = q.question.toLowerCase();
+  const isHostingQuestion = HOSTING_DEPLOYMENT_TOPIC_RE.test(combined);
+  const isDirectBudgetAsk = isDirectBudgetAmountOrRangeQuestion(q);
+
+  if (q.decisionKey) {
+    if (q.decisionKey === 'decision:budget' && !isDirectBudgetAsk && isHostingQuestion) {
+      return 'decision:hosting';
+    }
+    return q.decisionKey;
+  }
+
   const isDetailFollowUp = DETAIL_FOLLOWUP_QUESTION_RE.test(qLower);
 
   // 1. Active contradiction scope decisions take highest priority (e.g. blog conflict)
@@ -4903,7 +5009,10 @@ export function classifyQuestionDecisionKey(
     return 'decision:content_delivery';
   }
 
-  const hasBudget = /\b(budget|cost|price|pricing|spend|inr|usd|rupees?|₹|\$)\b/.test(combined);
+  const hasBudget =
+    isDirectBudgetAsk ||
+    (!isHostingQuestion &&
+      /\b(budget|cost|price|pricing|spend|inr|usd|rupees?|₹|\$)\b/.test(combined));
   const hasTimeline = /\b(deadline|timeline|launch\s+date|target\s+launch|target\s+date|two\s+days|days?|weeks?|months?|asap|schedule|timeframe)\b/.test(combined);
   if (hasBudget && !hasTimeline) return 'decision:budget';
   if (hasTimeline && !hasBudget) return 'decision:timeline';
@@ -5222,17 +5331,24 @@ export function deduplicateClientQuestions(
 
     if (existingIdx !== undefined) {
       const existing = merged[existingIdx];
-      // Prefer risk contradiction wording (which explains the conflict), or higher priority, or clearer longer text
       const qMentionsConflict = /\b(conflict|contradict|both\s+.+\s+and|included\s+or\s+excluded)\b/i.test(
         q.question
       );
       const existingMentionsConflict = /\b(conflict|contradict|both\s+.+\s+and|included\s+or\s+excluded)\b/i.test(
         existing.question
       );
+      const qIsDirectBudget = isDirectBudgetAmountOrRangeQuestion(q);
+      const exIsDirectBudget = isDirectBudgetAmountOrRangeQuestion(existing);
+      const budgetPreferenceWins =
+        decisionKey === 'decision:budget' && qIsDirectBudget && !exIsDirectBudget;
+      const keepExistingOverNonBudget =
+        decisionKey === 'decision:budget' && exIsDirectBudget && !qIsDirectBudget;
       const keepNewText =
-        (qMentionsConflict && !existingMentionsConflict) ||
-        (q.sourceType === 'risk' && existing.sourceType !== 'risk' && !existingMentionsConflict) ||
-        priorityRank[q.priority] < priorityRank[existing.priority];
+        !keepExistingOverNonBudget &&
+        (budgetPreferenceWins ||
+          (qMentionsConflict && !existingMentionsConflict) ||
+          (q.sourceType === 'risk' && existing.sourceType !== 'risk' && !existingMentionsConflict) ||
+          priorityRank[q.priority] < priorityRank[existing.priority]);
 
       const combinedRiskIds = Array.from(
         new Set([
@@ -6364,11 +6480,17 @@ export function validateCrossReferencesAndConsistency(
         .map((d) => questionDomainToDecisionKey[d])
         .filter((k): k is string => Boolean(k));
       const itemTokens = extractSpecificDomainTokens(title);
+      const isBudgetDomainCheck = domains.includes('budget');
       return [...currentQuestions, ...additions].some((q) => {
+        // Missing/unclear budget items require a direct budget amount or range question;
+        // a low-cost hosting or non-amount subjective phrasing question never covers it.
+        if (isBudgetDomainCheck && !isDirectBudgetAmountOrRangeQuestion(q)) {
+          return false;
+        }
         const remapped = q.relatedItemIds.map((id) => oldToNewId.get(id) ?? id);
         if (remapped.includes(itemId)) return true;
         if (stableId && q.relatedRequirementStableIds?.includes(stableId)) return true;
-        const qKey = q.decisionKey ?? classifyQuestionDecisionKey(q);
+        const qKey = classifyQuestionDecisionKey(q);
         if (qKey && targetKeys.includes(qKey)) return true;
         const qDomains = classifyCanonicalRequirementDomains(`${q.relatedTopic} ${q.question}`);
         if (domains.some((d) => qDomains.includes(d))) return true;
@@ -6390,10 +6512,16 @@ export function validateCrossReferencesAndConsistency(
 
       if (!hasCoveringQuestion(m.id, m.stableId, mPrimaryDomain ? [mPrimaryDomain] : [], m.title)) {
         const meta = mapDomainToMissingMeta(mPrimaryDomain, m.title, isPayStrat, isEcomPlat);
+        const rawSuggested = m.suggestedQuestion?.trim() ?? '';
+        const questionText =
+          mPrimaryDomain === 'budget' &&
+          !isDirectBudgetAmountOrRangeQuestion({ question: rawSuggested, relatedTopic: m.title })
+            ? meta.suggestedQuestion
+            : rawSuggested || meta.suggestedQuestion;
         additions.push({
           id: `Q_AUTO_${currentQuestions.length + additions.length + 1}`,
-          question: m.suggestedQuestion?.trim() || meta.suggestedQuestion,
-          priority: m.priority,
+          question: questionText,
+          priority: mPrimaryDomain === 'budget' ? 'High' : m.priority,
           relatedItemIds: [m.id],
           relatedRequirementStableIds: m.stableId ? [m.stableId] : undefined,
           relatedTopic: m.title,

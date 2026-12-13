@@ -95,7 +95,7 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-slate-600 dark:text-slate-300">
                 <span>No sign-up required</span>
                 <span aria-hidden="true">·</span>
                 <span>Server-verified quotes &amp; risk detection</span>
@@ -111,12 +111,12 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
                   <span className="text-xs font-semibold text-[#0F172A] dark:text-white">
                     Sample Clarification Output
                   </span>
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                     {HOME_ILLUSTRATIVE_DEMO.label}
                   </span>
                 </div>
 
-                <p className="mt-3 text-xs italic leading-relaxed text-slate-600 dark:text-slate-300">
+                <p className="mt-3 text-xs italic leading-relaxed text-slate-700 dark:text-slate-300">
                   {HOME_ILLUSTRATIVE_DEMO.requestExcerpt}
                 </p>
 
@@ -124,11 +124,11 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
                   {/* Confirmed */}
                   <div className="rounded-lg border border-emerald-200/80 bg-white p-3 dark:border-emerald-900/50 dark:bg-slate-900">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Confirmed Requirements
                       </span>
-                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
                         3 shown
                       </span>
                     </div>
@@ -143,11 +143,11 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
                   {/* Unclear */}
                   <div className="rounded-lg border border-amber-200/80 bg-white p-3 dark:border-amber-900/50 dark:bg-slate-900">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Unclear Requirements
                       </span>
-                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
                         3 shown
                       </span>
                     </div>
@@ -163,11 +163,11 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
                   {/* Missing */}
                   <div className="rounded-lg border border-rose-200/80 bg-white p-3 dark:border-rose-900/50 dark:bg-slate-900">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-rose-700 dark:text-rose-400">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-rose-800 dark:text-rose-300">
                         <XCircle className="h-3.5 w-3.5" />
                         Missing Information
                       </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300">
                         Not specified
                       </span>
                     </div>
@@ -178,14 +178,14 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
 
                   {/* Client Questions */}
                   <div className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 dark:text-[#2DD4BF]">
                       <HelpCircle className="h-3.5 w-3.5" />
                       Prioritized Client Questions
                     </span>
                     <ul className="mt-1.5 space-y-1 text-xs text-slate-700 dark:text-slate-300">
                       {HOME_ILLUSTRATIVE_DEMO.questions.map((q, idx) => (
                         <li key={idx}>
-                          <span className="font-semibold text-rose-700 dark:text-rose-400">
+                          <span className="font-semibold text-rose-800 dark:text-rose-300">
                             [{q.priority}]
                           </span>{' '}
                           {q.text}
@@ -206,7 +206,7 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
           <h2 className="text-2xl font-bold tracking-tight text-[#0F172A] dark:text-white sm:text-3xl">
             How BriefReady Works in Three Steps
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Start directly from a raw client email, chat message, or meeting note — no templates or
             account setup required.
           </p>
@@ -238,15 +238,15 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
               className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono text-sm font-semibold text-[#0F766E] dark:text-[#14B8A6]">
+                <span className="font-mono text-sm font-semibold text-teal-800 dark:text-[#2DD4BF]">
                   {step}
                 </span>
-                <Icon className="h-5 w-5 text-slate-400 dark:text-slate-500" />
+                <Icon className="h-5 w-5 text-slate-600 dark:text-slate-300" />
               </div>
               <h3 className="mt-4 text-base font-semibold text-[#0F172A] dark:text-white">
                 {title}
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 {desc}
               </p>
             </div>

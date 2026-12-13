@@ -34,7 +34,7 @@ export function ReadinessDonut({
       count: confirmed,
       pct: confirmedPct,
       stroke: '#16A34A',
-      textClass: 'text-emerald-700 dark:text-emerald-400',
+      textClass: 'text-emerald-800 dark:text-emerald-300',
       Icon: CheckCircle2,
     },
     {
@@ -43,7 +43,7 @@ export function ReadinessDonut({
       count: unclear,
       pct: unclearPct,
       stroke: '#D97706',
-      textClass: 'text-amber-700 dark:text-amber-400',
+      textClass: 'text-amber-800 dark:text-amber-300',
       Icon: AlertTriangle,
     },
     {
@@ -52,7 +52,7 @@ export function ReadinessDonut({
       count: missing,
       pct: missingPct,
       stroke: '#DC2626',
-      textClass: 'text-rose-700 dark:text-rose-400',
+      textClass: 'text-rose-800 dark:text-rose-300',
       Icon: XCircle,
     },
   ];
@@ -113,7 +113,7 @@ export function ReadinessDonut({
           <span className="font-mono text-2xl font-bold tabular-nums text-[#0F172A] dark:text-white">
             {activeSegment ? activeSegment.count : total}
           </span>
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
             {activeSegment ? `${activeSegment.label} (${activeSegment.pct}%)` : 'Total Items'}
           </span>
         </div>
@@ -143,7 +143,7 @@ export function ReadinessDonut({
               </span>
               <span className="flex shrink-0 items-center gap-2 font-mono text-sm tabular-nums">
                 <span className={`font-semibold ${seg.textClass}`}>{seg.count}</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">({seg.pct}%)</span>
+                <span className="text-xs text-slate-600 dark:text-slate-300">({seg.pct}%)</span>
               </span>
             </button>
           );

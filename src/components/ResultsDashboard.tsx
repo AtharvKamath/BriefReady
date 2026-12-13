@@ -354,7 +354,7 @@ export function ResultsDashboard({
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Items</p>
+          <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Total Items</p>
           <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#0F172A] dark:text-white">
             {readinessScore.totalCount}
           </p>
@@ -365,7 +365,7 @@ export function ResultsDashboard({
           onClick={() => setActiveTab('confirmed')}
           className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-emerald-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-800"
         >
-          <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-300">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Confirmed
           </p>
@@ -379,7 +379,7 @@ export function ResultsDashboard({
           onClick={() => setActiveTab('unclear')}
           className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-amber-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-800"
         >
-          <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
             <AlertTriangle className="h-3.5 w-3.5" />
             Unclear
           </p>
@@ -393,7 +393,7 @@ export function ResultsDashboard({
           onClick={() => setActiveTab('missing')}
           className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-rose-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-rose-800"
         >
-          <p className="flex items-center gap-1.5 text-xs font-medium text-rose-700 dark:text-rose-400">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-rose-800 dark:text-rose-300">
             <XCircle className="h-3.5 w-3.5" />
             Missing
           </p>
@@ -407,7 +407,7 @@ export function ResultsDashboard({
           onClick={() => setActiveTab('risks')}
           className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-amber-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-800"
         >
-          <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
             <ShieldAlert className="h-3.5 w-3.5" />
             Scope Risks
           </p>
@@ -418,19 +418,19 @@ export function ResultsDashboard({
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between gap-1">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Readiness</p>
+            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Readiness</p>
             <button
               type="button"
               onClick={() => setShowFormula((p) => !p)}
               aria-expanded={showFormula}
               aria-label="Toggle readiness score formula explanation"
               title="How readiness score is calculated"
-              className="rounded text-slate-400 hover:text-[#0F766E] dark:hover:text-[#14B8A6]"
+              className="rounded text-slate-600 hover:text-teal-800 dark:text-slate-300 dark:hover:text-[#2DD4BF]"
             >
               <Info className="h-3.5 w-3.5" />
             </button>
           </div>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-teal-800 dark:text-[#2DD4BF]">
             {readinessScore.score}%
           </p>
         </div>
@@ -438,11 +438,11 @@ export function ResultsDashboard({
 
       {/* Expandable Readiness Score Formula Disclosure */}
       {showFormula && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
           <p className="font-semibold text-[#0F172A] dark:text-white">
             Deterministic Brief Readiness Score Formula
           </p>
-          <p className="mt-1 font-mono text-[#0F766E] dark:text-[#14B8A6]">
+          <p className="mt-1 font-mono text-teal-800 dark:text-[#2DD4BF]">
             Readiness Score = {readinessScore.formulaText}
           </p>
           <p className="mt-1 font-mono tabular-nums">
@@ -450,7 +450,7 @@ export function ResultsDashboard({
             {readinessScore.unclearCount}) / {readinessScore.totalCount}) × 100 ={' '}
             {readinessScore.score}% ({readinessScore.statusLabel})
           </p>
-          <p className="mt-1.5 text-slate-500 dark:text-slate-400">{readinessScore.disclaimer}</p>
+          <p className="mt-1.5 text-slate-600 dark:text-slate-300">{readinessScore.disclaimer}</p>
           {readinessDependencyDistinctionNote && (
             <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
               {readinessDependencyDistinctionNote}
@@ -495,7 +495,7 @@ export function ResultsDashboard({
                   {typeof tab.count === 'number' && (
                     <span
                       className={`font-mono text-[11px] tabular-nums ${
-                        active ? 'opacity-90' : 'text-slate-400 dark:text-slate-500'
+                        active ? '' : 'text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       {tab.count}
@@ -511,7 +511,7 @@ export function ResultsDashboard({
             <div className="space-y-6">
               {/* Project Overview & Readiness Progress */}
               <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   Suggested Project Title
                 </p>
                 <h2 className="mt-1 text-xl font-bold text-[#0F172A] dark:text-white">
@@ -526,7 +526,7 @@ export function ResultsDashboard({
                     <span className="font-semibold text-[#0F172A] dark:text-white">
                       Brief Readiness: {readinessScore.statusLabel}
                     </span>
-                    <span className="font-mono font-semibold tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+                    <span className="font-mono font-semibold tabular-nums text-teal-800 dark:text-[#2DD4BF]">
                       {readinessScore.score} / 100
                     </span>
                   </div>
@@ -543,7 +543,7 @@ export function ResultsDashboard({
                       style={{ width: `${readinessScore.score}%` }}
                     />
                   </div>
-                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
                     Formula: <span className="font-mono">{readinessScore.formulaText}</span>.
                     Planning indicator only — not a guarantee of scope completeness or AI accuracy.
                   </p>
@@ -572,7 +572,7 @@ export function ResultsDashboard({
 
                 <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6]" />
+                    <ShieldCheck className="h-4 w-4 text-teal-800 dark:text-[#2DD4BF]" />
                     <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
                       Four Trust Gates Summary
                     </h3>
@@ -580,15 +580,15 @@ export function ResultsDashboard({
 
                   <dl className="mt-4 divide-y divide-slate-100 text-xs dark:divide-slate-800">
                     <div className="flex items-start justify-between gap-4 py-2.5">
-                      <dt className="text-slate-600 dark:text-slate-400">
+                      <dt className="text-slate-700 dark:text-slate-300">
                         Gate 1 · Zod Schema Validation
                       </dt>
-                      <dd className="shrink-0 text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                      <dd className="shrink-0 text-right font-semibold text-emerald-800 dark:text-emerald-300">
                         {trustGateSummary.gate1SchemaValid ? 'Passed' : 'Failed'}
                       </dd>
                     </div>
                     <div className="flex items-start justify-between gap-4 py-2.5">
-                      <dt className="text-slate-600 dark:text-slate-400">
+                      <dt className="text-slate-700 dark:text-slate-300">
                         Gate 2 · Source Quotes Verified
                       </dt>
                       <dd className="text-right font-mono tabular-nums text-[#0F172A] dark:text-slate-200">
@@ -600,7 +600,7 @@ export function ResultsDashboard({
                       </dd>
                     </div>
                     <div className="flex items-start justify-between gap-4 py-2.5">
-                      <dt className="text-slate-600 dark:text-slate-400">
+                      <dt className="text-slate-700 dark:text-slate-300">
                         Gate 3 · Ambiguity &amp; Cue Rules
                       </dt>
                       <dd className="text-right font-mono tabular-nums text-[#0F172A] dark:text-slate-200">
@@ -609,7 +609,7 @@ export function ResultsDashboard({
                       </dd>
                     </div>
                     <div className="flex items-start justify-between gap-4 py-2.5">
-                      <dt className="text-slate-600 dark:text-slate-400">
+                      <dt className="text-slate-700 dark:text-slate-300">
                         Gate 4 · Semantic Consistency Review
                       </dt>
                       <dd className="text-right font-mono tabular-nums text-[#0F172A] dark:text-slate-200">
@@ -619,7 +619,7 @@ export function ResultsDashboard({
                       </dd>
                     </div>
                     <div className="flex items-start justify-between gap-4 py-2.5">
-                      <dt className="text-slate-600 dark:text-slate-400">Analysis Engine</dt>
+                      <dt className="text-slate-700 dark:text-slate-300">Analysis Engine</dt>
                       <dd className="text-right font-mono text-[11px] text-[#0F172A] dark:text-slate-200">
                         {isRuleBasedFallback
                           ? 'Rule-Based Fallback (0 AI calls)'
@@ -664,7 +664,7 @@ export function ResultsDashboard({
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
                   Confirmed Requirements ({analysis.confirmedRequirements.length})
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
                   Explicitly stated in the original message and backed by server-verified quotes.
                   Click a quote to locate it in the original request.
                 </p>
@@ -675,7 +675,7 @@ export function ResultsDashboard({
                   <p className="text-sm font-medium text-[#0F172A] dark:text-white">
                     No unambiguously confirmed requirements were found.
                   </p>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                     Because this request is very broad or subjective, review the Unclear and Missing
                     tabs first.
                   </p>
@@ -691,7 +691,7 @@ export function ResultsDashboard({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 dark:text-emerald-300">
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               {item.isExclusion
                                 ? item.constraintKind === 'constraint'
@@ -699,24 +699,24 @@ export function ResultsDashboard({
                                   : 'Confirmed · Excluded'
                                 : 'Confirmed'}
                             </span>
-                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                            <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                               ·
                             </span>
-                            <span className="font-mono text-slate-500 dark:text-slate-400">
+                            <span className="font-mono text-slate-600 dark:text-slate-300">
                               {item.id}
                             </span>
-                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                            <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                               ·
                             </span>
-                            <span className="text-slate-500 dark:text-slate-400">
+                            <span className="text-slate-600 dark:text-slate-300">
                               {item.category}
                             </span>
                             {item.needsHumanReview && (
                               <>
-                                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                                <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                                   ·
                                 </span>
-                                <span className="font-medium text-amber-700 dark:text-amber-400">
+                                <span className="font-medium text-amber-800 dark:text-amber-300">
                                   Needs human review
                                 </span>
                               </>
@@ -727,7 +727,7 @@ export function ResultsDashboard({
                             type="button"
                             onClick={() => onMoveConfirmedToUnclear(item.id)}
                             title="Reclassify this requirement as Unclear and recalculate readiness score"
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-[#0F172A] dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0F172A] dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                           >
                             <ArrowRightLeft className="h-3 w-3" />
                             Mark Unclear
@@ -737,7 +737,7 @@ export function ResultsDashboard({
                         <h4 className="mt-2 text-base font-semibold text-[#0F172A] dark:text-white">
                           {item.title}
                         </h4>
-                        <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                        <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
                           {item.description}
                         </p>
 
@@ -762,12 +762,12 @@ export function ResultsDashboard({
                               }
                               className="mt-3 flex w-full items-start gap-2 rounded-lg border border-teal-200/80 bg-teal-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-teal-50 dark:border-teal-900/50 dark:bg-teal-950/20 dark:hover:bg-teal-950/40"
                             >
-                              <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
+                              <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-800 dark:text-[#2DD4BF]" />
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs font-medium text-teal-950 dark:text-teal-100">
                                   &ldquo;{item.supportingQuote}&rdquo;
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-[#0F766E] dark:text-[#14B8A6]">
+                                <p className="mt-0.5 text-[11px] text-teal-800 dark:text-[#2DD4BF]">
                                   From Clarification Answer
                                   {effectiveQId ? ` (${effectiveQId})` : ''} · Verified verbatim (
                                   {item.quoteVerification.matchType} match) · Click to inspect
@@ -789,12 +789,12 @@ export function ResultsDashboard({
                               }
                               className="mt-3 flex w-full items-start gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
                             >
-                              <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                              <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-800 dark:text-emerald-300" />
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs font-medium text-emerald-950 dark:text-emerald-100">
                                   &ldquo;{item.supportingQuote}&rdquo;
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+                                <p className="mt-0.5 text-[11px] text-emerald-800 dark:text-emerald-300">
                                   From Original Client Request ({item.quoteVerification.matchType}{' '}
                                   match) · Click to highlight in original text
                                 </p>
@@ -806,7 +806,7 @@ export function ResultsDashboard({
                         {/* Historical conflicting statements preserved when a contradiction was resolved */}
                         {item.historicalEvidence && item.historicalEvidence.length > 0 && (
                           <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-800/40">
-                            <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                               Original conflicting statements preserved for traceability:
                             </p>
                             {item.historicalEvidence.map((ev, evIdx) => {
@@ -827,7 +827,7 @@ export function ResultsDashboard({
                                   }
                                   className="flex w-full items-start gap-1.5 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-default dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                                 >
-                                  <Quote className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                                  <Quote className="mt-0.5 h-3 w-3 shrink-0 text-slate-600 dark:text-slate-300" />
                                   <span>&ldquo;{ev.quote}&rdquo;</span>
                                 </button>
                               );
@@ -841,7 +841,7 @@ export function ResultsDashboard({
                             type="button"
                             onClick={() => toggleExpand(item.id)}
                             aria-expanded={isExpanded}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-[#0F172A] dark:text-slate-300 dark:hover:text-white"
                           >
                             {isExpanded ? (
                               <ChevronUp className="h-3.5 w-3.5" />
@@ -852,18 +852,18 @@ export function ResultsDashboard({
                           </button>
 
                           {isExpanded && (
-                            <div className="mt-2 space-y-1 rounded-lg bg-[#F8FAFC] p-3 text-xs text-slate-600 dark:bg-[#0B1120] dark:text-slate-300">
+                            <div className="mt-2 space-y-1 rounded-lg bg-[#F8FAFC] p-3 text-xs text-slate-700 dark:bg-[#0B1120] dark:text-slate-300">
                               <p>
                                 <strong>Gate 4 Semantic Review:</strong> {item.semanticCheck.verdict}{' '}
                                 — {item.semanticCheck.reason}
                               </p>
                               {item.stableId && (
-                                <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                <p className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
                                   Stable ID: {item.stableId}
                                 </p>
                               )}
                               {item.reviewNote && (
-                                <p className="mt-1 text-amber-700 dark:text-amber-400">
+                                <p className="mt-1 text-amber-800 dark:text-amber-300">
                                   Note: {item.reviewNote}
                                 </p>
                               )}
@@ -885,7 +885,7 @@ export function ResultsDashboard({
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
                   Unclear Requirements ({analysis.unclearRequirements.length})
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
                   Mentioned in the request, but ambiguous, subjective, optional, conditional, or
                   downgraded by trust gates.
                 </p>
@@ -909,28 +909,28 @@ export function ResultsDashboard({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
+                            <span className="inline-flex items-center gap-1 font-semibold text-amber-800 dark:text-amber-300">
                               <AlertTriangle className="h-3.5 w-3.5" />
                               Unclear
                             </span>
-                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                            <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                               ·
                             </span>
-                            <span className="font-mono text-slate-500 dark:text-slate-400">
+                            <span className="font-mono text-slate-600 dark:text-slate-300">
                               {item.id}
                             </span>
-                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                            <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                               ·
                             </span>
-                            <span className="text-slate-500 dark:text-slate-400">
+                            <span className="text-slate-600 dark:text-slate-300">
                               {item.category}
                             </span>
                             {item.downgradedFromConfirmed && (
                               <>
-                                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                                <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                                   ·
                                 </span>
-                                <span className="font-medium text-amber-700 dark:text-amber-400">
+                                <span className="font-medium text-amber-800 dark:text-amber-300">
                                   Downgraded by Trust Gate
                                 </span>
                               </>
@@ -946,7 +946,7 @@ export function ResultsDashboard({
                                 ? 'Confirm this requirement after human review and recalculate score'
                                 : 'Cannot mark Confirmed without a verified quote in the original text'
                             }
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                           >
                             <ArrowRightLeft className="h-3 w-3" />
                             Mark Confirmed
@@ -978,12 +978,12 @@ export function ResultsDashboard({
                                 }
                                 className="mt-3 flex w-full items-start gap-2 rounded-lg border border-teal-200/80 bg-teal-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-teal-50 dark:border-teal-900/50 dark:bg-teal-950/20 dark:hover:bg-teal-950/40"
                               >
-                                <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
+                                <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-800 dark:text-[#2DD4BF]" />
                                 <div className="min-w-0 flex-1">
                                   <p className="text-xs font-medium text-teal-950 dark:text-teal-100">
                                     &ldquo;{item.supportingQuote}&rdquo;
                                   </p>
-                                  <p className="mt-0.5 text-[11px] text-[#0F766E] dark:text-[#14B8A6]">
+                                  <p className="mt-0.5 text-[11px] text-teal-800 dark:text-[#2DD4BF]">
                                     From Clarification Answer
                                     {effectiveQId ? ` (${effectiveQId})` : ''} · Needs further
                                     decision · Click to inspect clarification evidence
@@ -1007,12 +1007,12 @@ export function ResultsDashboard({
                                 }
                                 className="mt-3 flex w-full items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40"
                               >
-                                <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                                <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-800 dark:text-amber-300" />
                                 <div className="min-w-0 flex-1">
                                   <p className="text-xs font-medium text-amber-950 dark:text-amber-100">
                                     &ldquo;{item.supportingQuote}&rdquo;
                                   </p>
-                                  <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+                                  <p className="mt-0.5 text-[11px] text-amber-800 dark:text-amber-300">
                                     From Original Client Request ({item.quoteVerification.matchType}) ·
                                     Click to highlight in original text
                                   </p>
@@ -1039,7 +1039,7 @@ export function ResultsDashboard({
                             type="button"
                             onClick={() => toggleExpand(item.id)}
                             aria-expanded={isExpanded}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-[#0F172A] dark:text-slate-300 dark:hover:text-white"
                           >
                             {isExpanded ? (
                               <ChevronUp className="h-3.5 w-3.5" />
@@ -1057,7 +1057,7 @@ export function ResultsDashboard({
                                 </strong>{' '}
                                 {item.explanation}
                               </p>
-                              <p className="text-[#0F766E] dark:text-[#14B8A6]">
+                              <p className="text-teal-800 dark:text-[#2DD4BF]">
                                 <strong>Suggested question:</strong> {item.suggestedQuestion}
                               </p>
                             </div>
@@ -1078,7 +1078,7 @@ export function ResultsDashboard({
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
                   Missing Information ({analysis.missingInformation.length})
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
                   Project-relevant decisions not provided in the original request. No supporting
                   quotes are fabricated for missing details.
                 </p>
@@ -1086,10 +1086,10 @@ export function ResultsDashboard({
 
               {analysis.missingInformation.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-emerald-200 bg-white p-8 text-center dark:border-emerald-900/50 dark:bg-slate-900">
-                  <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                  <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
                     No critical missing information was identified for this request.
                   </p>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                     Double-check any remaining unclear items and confirm final acceptance criteria
                     with the client.
                   </p>
@@ -1104,26 +1104,26 @@ export function ResultsDashboard({
                         className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
                       >
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-400">
+                          <span className="inline-flex items-center gap-1 font-semibold text-rose-800 dark:text-rose-300">
                             <XCircle className="h-3.5 w-3.5" />
                             Missing
                           </span>
-                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                          <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                             ·
                           </span>
-                          <span className="font-mono text-slate-500 dark:text-slate-400">
+                          <span className="font-mono text-slate-600 dark:text-slate-300">
                             {item.id}
                           </span>
-                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                          <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                             ·
                           </span>
                           <span className="font-medium text-slate-700 dark:text-slate-300">
                             {item.priority} Priority
                           </span>
-                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                          <span aria-hidden="true" className="text-slate-600 dark:text-slate-400">
                             ·
                           </span>
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="text-slate-600 dark:text-slate-300">
                             {item.category}
                           </span>
                         </div>
@@ -1131,7 +1131,7 @@ export function ResultsDashboard({
                         <h4 className="mt-2 text-base font-semibold text-[#0F172A] dark:text-white">
                           {item.title}
                         </h4>
-                        <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                        <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                           Not specified in the original client request.
                         </p>
 
@@ -1140,7 +1140,7 @@ export function ResultsDashboard({
                             type="button"
                             onClick={() => toggleExpand(item.id)}
                             aria-expanded={isExpanded}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-[#0F172A] dark:text-slate-300 dark:hover:text-white"
                           >
                             {isExpanded ? (
                               <ChevronUp className="h-3.5 w-3.5" />
@@ -1158,7 +1158,7 @@ export function ResultsDashboard({
                                 </strong>{' '}
                                 {item.whyItMatters}
                               </p>
-                              <p className="text-[#0F766E] dark:text-[#14B8A6]">
+                              <p className="text-teal-800 dark:text-[#2DD4BF]">
                                 <strong>Suggested client question:</strong> {item.suggestedQuestion}
                               </p>
                             </div>

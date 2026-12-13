@@ -173,17 +173,17 @@ export function AboutPage({ hasLocalData = false, onClearLocalData }: AboutPageP
       <section className="rounded-xl border border-emerald-200 bg-white p-6 dark:border-emerald-900/50 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
             <h2 className="text-base font-bold text-[#0F172A] dark:text-white">
               Delivered Round 3 Improvements
             </h2>
           </div>
-          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+          <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
             Implemented in Round 3 Final Build
           </span>
         </div>
 
-        <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           All three improvements committed in our Round 1 proposal and Round 2 submission are now
           implemented end-to-end in the live Brief Analyzer workflow.
         </p>
@@ -191,13 +191,13 @@ export function AboutPage({ hasLocalData = false, onClearLocalData }: AboutPageP
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           {ROUND_3_DELIVERED.map((item) => (
             <div key={item.num} className="rounded-lg bg-[#F8FAFC] p-4 dark:bg-[#0B1120]">
-              <p className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              <p className="font-mono text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                 {item.num} · Implemented
               </p>
               <h3 className="mt-1.5 text-sm font-semibold text-[#0F172A] dark:text-white">
                 {item.title}
               </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 {item.desc}
               </p>
             </div>
@@ -294,12 +294,12 @@ export function AboutPage({ hasLocalData = false, onClearLocalData }: AboutPageP
               Post-Round-3 Future Roadmap (Planned — Not Implemented)
             </h2>
           </div>
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Future Scope After Hackathon
           </span>
         </div>
 
-        <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           The items below are realistic future directions after CodeAstra India 2026 and are
           explicitly outside the current Round 3 build.
         </p>
@@ -307,13 +307,13 @@ export function AboutPage({ hasLocalData = false, onClearLocalData }: AboutPageP
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           {POST_ROUND_3_ROADMAP.map((item) => (
             <div key={item.title} className="rounded-lg bg-[#F8FAFC] p-4 dark:bg-[#0B1120]">
-              <p className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <p className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {item.horizon} · Planned
               </p>
               <h3 className="mt-1.5 text-sm font-semibold text-[#0F172A] dark:text-white">
                 {item.title}
               </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 {item.desc}
               </p>
             </div>

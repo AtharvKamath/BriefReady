@@ -111,7 +111,7 @@ export function FinalBriefSection({
           <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">
             Generated Project Brief
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
             {hasCustomTextEdits
               ? 'Edited manually — Copy and PDF export include your latest edited brief.'
               : 'Structured project brief generated from verified requirements, risks & deliverables.'}
@@ -140,7 +140,7 @@ export function FinalBriefSection({
           <button
             type="button"
             onClick={() => handleCopy('full', effectiveBriefText, 'Complete project brief')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#0F766E]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-teal-50 dark:border-[#14B8A6]/40 dark:bg-slate-800 dark:text-[#14B8A6] dark:hover:bg-teal-950/30"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#0F766E]/30 bg-white px-3.5 py-2 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-50 dark:border-[#14B8A6]/40 dark:bg-slate-800 dark:text-[#2DD4BF] dark:hover:bg-teal-950/30"
           >
             {copiedKey === 'full' ? (
               <Check className="h-3.5 w-3.5" />
@@ -154,7 +154,7 @@ export function FinalBriefSection({
             type="button"
             onClick={handleDownloadPdf}
             disabled={isExportingPdf}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:opacity-60 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF] dark:disabled:bg-slate-800 dark:disabled:text-slate-300"
           >
             {isExportingPdf ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -167,11 +167,11 @@ export function FinalBriefSection({
       </div>
 
       {/* Compact PDF Export Summary Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-300">
         <span className="inline-flex items-center gap-1.5">
-          <FileText className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6]" />
+          <FileText className="h-3.5 w-3.5 text-teal-800 dark:text-[#2DD4BF]" />
           <span>
-            <strong className="font-semibold text-[#0F172A] dark:text-slate-200">
+            <strong className="font-semibold text-[#0F172A] dark:text-slate-100">
               A4 Portrait PDF Export:
             </strong>{' '}
             Includes BriefReady header, original request, verified evidence, exclusions,{' '}
@@ -185,7 +185,7 @@ export function FinalBriefSection({
       {/* Quick section copy & restore controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-slate-500 dark:text-slate-400">Copy section:</span>
+          <span className="font-medium text-slate-600 dark:text-slate-300">Copy section:</span>
           <button
             type="button"
             onClick={handleCopyOverviewSection}
@@ -242,7 +242,7 @@ export function FinalBriefSection({
           <button
             type="button"
             onClick={() => setConfirmResetOpen(true)}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-rose-200 bg-white px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-rose-200 bg-white px-2.5 py-1 font-medium text-rose-800 hover:bg-rose-50 dark:border-rose-900/60 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
           >
             <Trash2 className="h-3 w-3" />
             Reset Analysis
@@ -306,7 +306,7 @@ export function FinalBriefSection({
             rows={26}
             className="w-full rounded-lg border border-slate-300 bg-[#F8FAFC] p-4 font-mono text-xs leading-relaxed text-[#0F172A] focus:border-[#0F766E] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-slate-100 dark:focus:border-[#14B8A6]"
           />
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
             Edits are saved locally in your browser for session recovery and are immediately
             included in both Copy Complete Brief and Download Project Brief PDF.
           </p>
@@ -314,13 +314,13 @@ export function FinalBriefSection({
       ) : hasCustomTextEdits ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-            <span className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">
+            <span className="text-xs font-semibold text-teal-800 dark:text-[#2DD4BF]">
               User-Edited Brief Content
             </span>
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="text-xs font-medium text-slate-600 underline hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+              className="text-xs font-medium text-slate-600 underline hover:text-[#0F172A] dark:text-slate-300 dark:hover:text-white"
             >
               Continue editing
             </button>
@@ -333,7 +333,7 @@ export function FinalBriefSection({
         <article className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           {/* 1. Title & Status */}
           <header className="border-b border-slate-100 pb-4 dark:border-slate-800">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
               {analysis.reviewStatus === 'user-reviewed'
                 ? 'User-Reviewed Project Brief'
                 : 'AI-Generated Draft Project Brief · Verify with Client'}
@@ -377,11 +377,11 @@ export function FinalBriefSection({
 
           {/* 5. Confirmed Requirements */}
           <section className="space-y-2">
-            <h5 className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+            <h5 className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
               4. Confirmed Requirements ({analysis.confirmedRequirements.length})
             </h5>
             {analysis.confirmedRequirements.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 No unambiguously confirmed requirements identified yet.
               </p>
             ) : (
@@ -392,14 +392,14 @@ export function FinalBriefSection({
                       {item.id}. {item.title}
                     </span>{' '}
                     {item.isExclusion && (
-                      <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                      <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
                         ({item.constraintKind === 'constraint'
                           ? 'Confirmed · Constraint'
                           : 'Confirmed · Excluded'})
                       </span>
                     )}
-                    <p className="mt-0.5 text-slate-600 dark:text-slate-400">{item.description}</p>
-                    <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-slate-700 dark:text-slate-300">{item.description}</p>
+                    <p className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-300">
                       Evidence ({item.quoteVerification.matchType}): &ldquo;{item.supportingQuote}&rdquo;
                     </p>
                   </li>
@@ -410,11 +410,11 @@ export function FinalBriefSection({
 
           {/* 6. Unclear Requirements */}
           <section className="space-y-2">
-            <h5 className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+            <h5 className="text-sm font-semibold text-amber-800 dark:text-amber-300">
               5. Unclear Requirements ({analysis.unclearRequirements.length})
             </h5>
             {analysis.unclearRequirements.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">None identified.</p>
+              <p className="text-sm text-slate-600 dark:text-slate-300">None identified.</p>
             ) : (
               <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
                 {analysis.unclearRequirements.map((item) => (
@@ -422,8 +422,8 @@ export function FinalBriefSection({
                     <span className="font-semibold text-[#0F172A] dark:text-white">
                       {item.id}. {item.title}
                     </span>
-                    <p className="mt-0.5 text-slate-600 dark:text-slate-400">{item.explanation}</p>
-                    <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-slate-700 dark:text-slate-300">{item.explanation}</p>
+                    <p className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-300">
                       {item.quoteVerification.matchType === 'unverified'
                         ? 'Unverified quote: '
                         : `Quote (${item.quoteVerification.matchType}): `}
@@ -437,11 +437,11 @@ export function FinalBriefSection({
 
           {/* 7. Missing Information */}
           <section className="space-y-2">
-            <h5 className="text-sm font-semibold text-rose-700 dark:text-rose-400">
+            <h5 className="text-sm font-semibold text-rose-800 dark:text-rose-300">
               6. Missing Information ({analysis.missingInformation.length})
             </h5>
             {analysis.missingInformation.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 No critical missing information flagged for this request.
               </p>
             ) : (
@@ -451,7 +451,7 @@ export function FinalBriefSection({
                     <span className="font-semibold text-[#0F172A] dark:text-white">
                       {item.id}. {item.title}
                     </span>{' '}
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
                       ({item.priority} priority · Not specified)
                     </span>{' '}
                     — {item.whyItMatters}
@@ -467,7 +467,7 @@ export function FinalBriefSection({
               7. Scope-Risk &amp; Contradiction Assessment ({analysis.risks?.length ?? 0})
             </h5>
             {!analysis.risks || analysis.risks.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 No significant risks identified in the provided information.
               </p>
             ) : (
@@ -477,10 +477,10 @@ export function FinalBriefSection({
                     <span className="font-semibold text-[#0F172A] dark:text-white">
                       {risk.id}. {risk.title}
                     </span>{' '}
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
                       ({risk.severity} Severity · {risk.category} · {risk.status})
                     </span>
-                    <p className="mt-0.5 text-slate-600 dark:text-slate-400">{risk.explanation}</p>
+                    <p className="mt-0.5 text-slate-700 dark:text-slate-300">{risk.explanation}</p>
                   </li>
                 ))}
               </ul>
@@ -497,7 +497,7 @@ export function FinalBriefSection({
                 <li key={d.id}>
                   <span className="font-mono text-xs">{d.checked ? '[x]' : '[ ]'}</span>{' '}
                   <span className="font-medium text-[#0F172A] dark:text-white">{d.name}</span>{' '}
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                  <span className="text-xs text-slate-600 dark:text-slate-300">
                     ({d.status === 'confirmed'
                       ? d.linkedRequirementIds && d.linkedRequirementIds.length > 0
                         ? `Confirmed · Maps to ${d.linkedRequirementIds.join(', ')}`
@@ -513,7 +513,7 @@ export function FinalBriefSection({
           {/* 9. Client Questions */}
           <section className="space-y-2">
             <h5 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-              8. Client Clarification Questions ({analysis.clientQuestions.length})
+              9. Client Clarification Questions ({analysis.clientQuestions.length})
             </h5>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-700 dark:text-slate-300">
               {analysis.clientQuestions.map((q) => (
@@ -531,7 +531,7 @@ export function FinalBriefSection({
           <div className="grid gap-6 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-2">
             <section className="space-y-1.5">
               <h5 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-                9. Known Constraints
+                10. Known Constraints
               </h5>
               <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
                 {analysis.constraints.map((c, idx) => (
@@ -541,7 +541,7 @@ export function FinalBriefSection({
             </section>
             <section className="space-y-1.5">
               <h5 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-                10. Pending Decisions
+                11. Pending Decisions
               </h5>
               <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
                 {analysis.pendingDecisions.map((p, idx) => (
@@ -554,12 +554,12 @@ export function FinalBriefSection({
           {/* 12. Readiness Score */}
           <section className="rounded-lg bg-[#F8FAFC] p-4 dark:bg-[#0B1120]">
             <h5 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-              11. Brief Readiness Score
+              12. Brief Readiness Score
             </h5>
-            <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+            <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-teal-800 dark:text-[#2DD4BF]">
               {analysis.readinessScore.score} / 100 — {analysis.readinessScore.statusLabel}
             </p>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+            <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
               Formula: {analysis.readinessScore.formulaText}. {analysis.readinessScore.disclaimer}
             </p>
           </section>
@@ -567,7 +567,7 @@ export function FinalBriefSection({
           {/* 13. Recommended Next Steps */}
           <section className="space-y-1.5">
             <h5 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-              12. Recommended Next Steps
+              13. Recommended Next Steps
             </h5>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
               {analysis.recommendedNextSteps.map((step, idx) => (

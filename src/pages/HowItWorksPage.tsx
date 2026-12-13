@@ -128,22 +128,22 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
         </h2>
         <div className="grid gap-5 md:grid-cols-3">
           <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
               <CheckCircle2 className="h-4 w-4" />
               Confirmed Requirements
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               Explicitly stated capabilities or explicit exclusions (&ldquo;we do not need online
               payment&rdquo;) backed by a server-verified quote from the original request.
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center gap-2 text-sm font-semibold text-amber-700 dark:text-amber-400">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
               <AlertTriangle className="h-4 w-4" />
               Unclear Requirements
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               Mentioned in the message, but subjective (&ldquo;modern&rdquo;, &ldquo;fast&rdquo;,
               &ldquo;premium&rdquo;), optional (&ldquo;maybe&rdquo;), conditional (&ldquo;if budget
               allows&rdquo;), or lacking measurable criteria.
@@ -151,11 +151,11 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center gap-2 text-sm font-semibold text-rose-700 dark:text-rose-400">
+            <div className="flex items-center gap-2 text-sm font-semibold text-rose-800 dark:text-rose-300">
               <XCircle className="h-4 w-4" />
               Missing Information
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               Critical project decisions omitted altogether — such as budget, target date, hosting,
               payment methods, or acceptance criteria. Never invented with fabricated quotes.
             </p>
@@ -166,7 +166,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
       {/* Four Trust Gates */}
       <section className="space-y-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-[#0F766E] dark:text-[#14B8A6]" />
+          <ShieldCheck className="h-5 w-5 text-teal-800 dark:text-[#2DD4BF]" />
           <h2 className="text-lg font-bold text-[#0F172A] dark:text-white">
             The Four Verification Trust Gates
           </h2>
@@ -182,7 +182,7 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
               <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 {item.what}
               </p>
-              <p className="mt-3 rounded-lg bg-[#F8FAFC] p-3 text-xs leading-relaxed text-slate-600 dark:bg-[#0B1120] dark:text-slate-400">
+              <p className="mt-3 rounded-lg bg-[#F8FAFC] p-3 text-xs leading-relaxed text-slate-600 dark:bg-[#0B1120] dark:text-slate-300">
                 <strong className="text-[#0F172A] dark:text-slate-200">Safeguard:</strong>{' '}
                 {item.safeguard}
               </p>
@@ -197,34 +197,34 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           <h2 className="text-base font-bold text-[#0F172A] dark:text-white">
             Transparent Brief Readiness Score
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Computed deterministically in code — never guessed by the AI — from the actual counts
             of Confirmed, Unclear, and Missing items:
           </p>
-          <p className="mt-3 rounded-lg bg-[#F8FAFC] p-3 font-mono text-xs text-[#0F766E] dark:bg-[#0B1120] dark:text-[#14B8A6]">
+          <p className="mt-3 rounded-lg bg-[#F8FAFC] p-3 font-mono text-xs text-teal-800 dark:bg-[#0B1120] dark:text-[#2DD4BF]">
             Readiness Score = ((Confirmed + 0.5 × Unclear) / (Confirmed + Unclear + Missing)) × 100
           </p>
-          <ul className="mt-3 space-y-1 text-xs text-slate-600 dark:text-slate-400">
+          <ul className="mt-3 space-y-1 text-xs text-slate-600 dark:text-slate-300">
             <li>
-              <strong className="font-mono text-rose-700 dark:text-rose-400">0–39%:</strong> Major
+              <strong className="font-mono text-rose-800 dark:text-rose-300">0–39%:</strong> Major
               clarification needed
             </li>
             <li>
-              <strong className="font-mono text-amber-700 dark:text-amber-400">40–69%:</strong> More
+              <strong className="font-mono text-amber-800 dark:text-amber-300">40–69%:</strong> More
               clarification required
             </li>
             <li>
-              <strong className="font-mono text-[#0F766E] dark:text-[#14B8A6]">70–89%:</strong>{' '}
+              <strong className="font-mono text-teal-800 dark:text-[#2DD4BF]">70–89%:</strong>{' '}
               Mostly defined
             </li>
             <li>
-              <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+              <strong className="font-mono text-emerald-800 dark:text-emerald-300">
                 90–100%:
               </strong>{' '}
               High readiness based on identified items
             </li>
           </ul>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
             Scope-Risk &amp; Contradiction Assessment is tracked in its own dedicated tab and does
             not modify the Readiness Score formula above. During interactive clarification rounds,
             evidence from the original request stays distinct from client clarification answers

@@ -77,7 +77,7 @@ export function OriginalRequestPanel({
             Original Request (Read-Only)
           </h3>
         </div>
-        <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="shrink-0 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
           {originalRequest.length.toLocaleString()} chars
         </span>
       </div>
@@ -91,7 +91,7 @@ export function OriginalRequestPanel({
             type="button"
             onClick={onClearHighlight}
             aria-label="Clear highlighted quote"
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -107,7 +107,7 @@ export function OriginalRequestPanel({
           className="mt-3 rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-xs dark:border-teal-800 dark:bg-teal-950/40"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-[#0F766E] dark:text-[#14B8A6]">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-teal-800 dark:text-[#2DD4BF]">
               <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">
                 Clarification Answer Evidence · {activeHighlight.itemId}
@@ -125,12 +125,12 @@ export function OriginalRequestPanel({
             </button>
           </div>
           {activeHighlight.questionText && (
-            <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <p className="mt-1.5 text-[11px] text-slate-700 dark:text-slate-300">
               <strong className="font-semibold">Question:</strong> {activeHighlight.questionText}
             </p>
           )}
           <div className="mt-1.5 rounded bg-white/90 px-2.5 py-2 text-xs leading-relaxed text-slate-800 dark:bg-slate-900/90 dark:text-slate-100">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
               Client reply:{' '}
             </span>
             <mark
@@ -143,7 +143,7 @@ export function OriginalRequestPanel({
               {activeHighlight.answerText || activeHighlight.quote}
             </mark>
           </div>
-          <p className="mt-1.5 text-[11px] text-teal-800/90 dark:text-teal-300/90">
+          <p className="mt-1.5 text-[11px] text-teal-900 dark:text-teal-200">
             This quote comes from the client&apos;s clarification response rather than the original
             request text below.
           </p>
@@ -171,7 +171,7 @@ export function OriginalRequestPanel({
         )}
       </div>
 
-      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
         Click any verified evidence quote on the right to highlight its exact position in the
         original message or inspect its linked clarification answer.
       </p>
