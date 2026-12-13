@@ -31,6 +31,7 @@ import {
   findAllContradictionPairs,
   isUnresolvedDecisionClause,
   isVagueOrUndecidedClarificationAnswer,
+  resolveContradictionStanceForAnswer,
   splitIntoSentenceSpans,
   verifySourceQuote,
   type QuestionIdContext,
@@ -515,6 +516,7 @@ function classifyDependencySubtopic(risk: Pick<ProjectRiskItem, 'title' | 'expla
 export interface ValidatedRiskResolution {
   answer: ClarificationAnswer;
   answerId: string;
+  additionalAnswers?: ClarificationAnswer[];
   targetStatus: RiskStatus;
   dependencyState: DependencyResolutionState;
   resolutionNote: string;
@@ -987,20 +989,21 @@ export function evaluateRiskResolutionAgainstAnswer(params: {
   }
 
   if (riskCategory === 'Contradictory Requirements') {
-    if (stance !== 'include' && stance !== 'exclude' && stance !== 'defer_phase2') {
-      return null;
-    }
     const cleanRiskTokens = extractContradictionSubjectTokens(
       `${riskTitle} ${riskTopics.join(' ')}`
     );
     if (cleanRiskTokens.length === 0) {
       return null;
     }
+    const effectiveStance = resolveContradictionStanceForAnswer(cleanRiskTokens, trimmedAns);
+    if (!effectiveStance) {
+      return null;
+    }
     const ansSubjectTokens = extractContradictionSubjectTokens(trimmedAns);
     const qSubjectTokens = extractContradictionSubjectTokens(qAndTopic);
     // Strict subject isolation: if the answer explicitly mentions a feature subject,
     // require alignment against the answer's own subject so answering about "blog"
-    // never resolves an unrelated contradiction (e.g. "newsletter" or "live chat").
+    // never resolves an unrelated contradiction (e.g. "newsletter" or "online payment").
     const matchesContradiction =
       ansSubjectTokens.length > 0
         ? contradictionTokensAligned(cleanRiskTokens, ansSubjectTokens)
@@ -1145,11 +1148,62 @@ export function findValidatedResolutionForRisk(params: {
   riskStableId?: string;
   answers: ClarificationAnswer[];
 }): ValidatedRiskResolution | null {
-  const { answers } = params;
+  const { answers, riskCategory, riskTitle } = params;
   const submitted = answers.filter(
     (a) => a.status === 'answered' && a.answerText.trim().length >= 2
   );
   if (submitted.length === 0) return null;
+
+  // Compound Budget + Timeline risks (e.g. "Undefined Budget and Timeline") MUST require BOTH
+  // budget AND timeline to be decisively clarified before marking the risk Resolved!
+  const isCompoundBudgetTimelineRisk =
+    (riskCategory === 'Budget & Scope Risks' || riskCategory === 'Timeline & Scope Risks') &&
+    /\b(budget|cost|pricing)\b/i.test(riskTitle) &&
+    /\b(timeline|deadline|launch\s+date|schedule|timeframe)\b/i.test(riskTitle);
+
+  if (isCompoundBudgetTimelineRisk) {
+    let bestBudget: ValidatedRiskResolution | null = null;
+    let bestTimeline: ValidatedRiskResolution | null = null;
+    for (const ans of submitted) {
+      const bCand = evaluateRiskResolutionAgainstAnswer({
+        ...params,
+        riskCategory: 'Budget & Scope Risks',
+        answer: ans,
+      });
+      if (bCand && (!bestBudget || bCand.score > bestBudget.score)) {
+        bestBudget = bCand;
+      }
+      const tCand = evaluateRiskResolutionAgainstAnswer({
+        ...params,
+        riskCategory: 'Timeline & Scope Risks',
+        answer: ans,
+      });
+      if (tCand && (!bestTimeline || tCand.score > bestTimeline.score)) {
+        bestTimeline = tCand;
+      }
+    }
+
+    if (bestBudget && bestTimeline) {
+      const sameAnswer = bestBudget.answerId === bestTimeline.answerId;
+      return {
+        answer: bestBudget.answer,
+        answerId: bestBudget.answerId,
+        additionalAnswers: sameAnswer ? undefined : [bestTimeline.answer],
+        targetStatus: 'Resolved',
+        dependencyState: 'resolved',
+        resolutionNote: sameAnswer
+          ? `Both budget and timeline clarified via ${bestBudget.answer.questionId}: "${bestBudget.answer.answerText.trim()}"`
+          : `Budget clarified via ${bestBudget.answer.questionId} ("${bestBudget.answer.answerText.trim()}") and timeline clarified via ${bestTimeline.answer.questionId} ("${bestTimeline.answer.answerText.trim()}").`,
+        updatedExplanation: sameAnswer
+          ? `Both budget and timeline expectations were clarified via ${bestBudget.answer.questionId} ("${bestBudget.answer.answerText.trim()}"). Final scope feasibility should still be reviewed before execution.`
+          : `Both budget (${bestBudget.answer.questionId}: "${bestBudget.answer.answerText.trim()}") and timeline (${bestTimeline.answer.questionId}: "${bestTimeline.answer.answerText.trim()}") have been clarified. Final scope estimates should still be validated before execution.`,
+        score: Math.max(bestBudget.score, bestTimeline.score) + 15,
+      };
+    }
+
+    // Only one half was answered -> do NOT mark Resolved!
+    return null;
+  }
 
   let best: ValidatedRiskResolution | null = null;
   for (const ans of submitted) {
@@ -1976,22 +2030,32 @@ export function validateAndEnrichRisks(params: {
     let resolutionQuestionIds: string[] | undefined;
 
     if (validatedResolution) {
+      const allResolvedAnswers = [
+        validatedResolution.answer,
+        ...(validatedResolution.additionalAnswers ?? []),
+      ];
       finalStatus = validatedResolution.targetStatus;
       dependencyState = validatedResolution.dependencyState;
       resolutionNote = validatedResolution.resolutionNote;
       outstandingDependencyNote = validatedResolution.outstandingDependencyNote;
-      resolutionAnswerIds = [validatedResolution.answerId];
-      resolutionQuestionIds = [validatedResolution.answer.questionId];
+      resolutionAnswerIds = Array.from(
+        new Set(allResolvedAnswers.map((a) => ensureStableAnswerId(a)))
+      );
+      resolutionQuestionIds = Array.from(
+        new Set(allResolvedAnswers.map((a) => a.questionId))
+      );
 
-      const resEv = buildClarificationAnswerEvidence(validatedResolution.answer);
-      if (
-        !finalEvidence.some(
-          (e) =>
-            e.source === 'clarification_answer' &&
-            (e.answerId === resEv.answerId || e.quote.toLowerCase() === resEv.quote.toLowerCase())
-        )
-      ) {
-        finalEvidence.push(resEv);
+      for (const rAns of allResolvedAnswers) {
+        const resEv = buildClarificationAnswerEvidence(rAns);
+        if (
+          !finalEvidence.some(
+            (e) =>
+              e.source === 'clarification_answer' &&
+              (e.answerId === resEv.answerId || e.quote.toLowerCase() === resEv.quote.toLowerCase())
+          )
+        ) {
+          finalEvidence.push(resEv);
+        }
       }
     }
 
