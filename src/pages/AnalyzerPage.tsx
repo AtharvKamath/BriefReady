@@ -7,6 +7,7 @@ import {
   ClipboardPaste,
   CloudOff,
   Eraser,
+  Info,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -16,8 +17,22 @@ import {
 } from 'lucide-react';
 import { MAX_REQUEST_LENGTH, MIN_REQUEST_LENGTH } from '../shared/schema';
 import { SAMPLE_REQUESTS } from '../shared/examples';
-import type { BriefAnalysis, DeliverableStatus, HealthResponse } from '../shared/types';
-import { analyzeRequestApi, ClientApiError, fetchHealth } from '../utils/api';
+import { ensureStableAnswerId } from '../shared/riskDetection';
+import type {
+  AnalysisComparisonSummary,
+  BriefAnalysis,
+  ClarificationAnswer,
+  ClarificationAnswerStatus,
+  ClarificationRoundSnapshot,
+  DeliverableStatus,
+  HealthResponse,
+} from '../shared/types';
+import {
+  analyzeRequestApi,
+  ClientApiError,
+  fetchHealth,
+  reanalyzeRequestApi,
+} from '../utils/api';
 import { pasteFromClipboard } from '../utils/clipboard';
 import { ResultsDashboard } from '../components/ResultsDashboard';
 
@@ -25,9 +40,32 @@ interface AnalyzerPageProps {
   requestText: string;
   onChangeRequestText: (text: string) => void;
   analysis: BriefAnalysis | null;
+  originalAnalysis: BriefAnalysis | null;
+  viewingSnapshot: 'latest' | 'original';
+  onChangeViewingSnapshot: (view: 'latest' | 'original') => void;
+  clarificationAnswers: Record<string, ClarificationAnswer>;
+  clarificationHistory: ClarificationRoundSnapshot[];
+  comparison: AnalysisComparisonSummary | null;
   customBriefText: string | null;
+  storageRecoveryNotice: string | null;
+  onDismissStorageRecoveryNotice: () => void;
   hasUnsavedEdits: boolean;
   onAnalysisComplete: (result: BriefAnalysis) => void;
+  onClarificationComplete: (updated: BriefAnalysis, submittedAnswers: ClarificationAnswer[]) => void;
+  onUpdateClarificationAnswer: (
+    questionId: string,
+    questionText: string,
+    relatedTopic: string,
+    status: ClarificationAnswerStatus,
+    answerText: string,
+    relatedRiskId?: string,
+    meta?: {
+      questionStableId?: string;
+      decisionKey?: string;
+      relatedRiskIds?: string[];
+      relatedRiskStableIds?: string[];
+    }
+  ) => void;
   onClearAnalysis: () => void;
   onUpdateBriefText: (text: string | null) => void;
   onRestoreOriginalDraft: () => void;
@@ -46,9 +84,19 @@ export function AnalyzerPage({
   requestText,
   onChangeRequestText,
   analysis,
+  originalAnalysis,
+  viewingSnapshot,
+  onChangeViewingSnapshot,
+  clarificationAnswers,
+  clarificationHistory,
+  comparison,
   customBriefText,
+  storageRecoveryNotice,
+  onDismissStorageRecoveryNotice,
   hasUnsavedEdits,
   onAnalysisComplete,
+  onClarificationComplete,
+  onUpdateClarificationAnswer,
   onClearAnalysis,
   onUpdateBriefText,
   onRestoreOriginalDraft,
@@ -63,6 +111,8 @@ export function AnalyzerPage({
   onToast,
 }: AnalyzerPageProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [regenerationError, setRegenerationError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<{
     message: string;
@@ -70,7 +120,9 @@ export function AnalyzerPage({
     details?: string;
   } | null>(null);
   const [showExamplesMenu, setShowExamplesMenu] = useState(false);
-  const [pendingExample, setPendingExample] = useState<{ text: string; title: string } | null>(null);
+  const [pendingExample, setPendingExample] = useState<{ text: string; title: string } | null>(
+    null
+  );
   const [aiHealth, setAiHealth] = useState<HealthResponse | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(true);
 
@@ -87,7 +139,7 @@ export function AnalyzerPage({
       setAiHealth({
         status: 'ok',
         service: 'BriefReady API',
-        version: '2.0.0-round2',
+        version: '3.0.0-round3',
         aiConfigured: false,
         connectionStatus: 'unavailable',
         connectionLabel: 'Gemini AI Temporarily Unavailable',
@@ -127,6 +179,7 @@ export function AnalyzerPage({
       abortControllerRef.current = null;
     }
     setIsLoading(false);
+    setIsRegenerating(false);
   }, []);
 
   const validateLocally = (text: string): string | null => {
@@ -144,6 +197,8 @@ export function AnalyzerPage({
   };
 
   const runAnalysis = async () => {
+    if (isLoading || isRegenerating) return;
+
     const localErr = validateLocally(requestText);
     if (localErr) {
       setValidationError(localErr);
@@ -151,7 +206,6 @@ export function AnalyzerPage({
       return;
     }
 
-    // Cancel any previous in-progress analysis before starting a new one
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -159,6 +213,7 @@ export function AnalyzerPage({
 
     setValidationError(null);
     setApiError(null);
+    setRegenerationError(null);
     setPendingExample(null);
     setIsLoading(true);
 
@@ -167,7 +222,6 @@ export function AnalyzerPage({
 
     try {
       const result = await analyzeRequestApi(requestText.trim(), controller.signal);
-      // Guard against delayed responses from superseded requests
       if (seq !== requestSeqRef.current) {
         return;
       }
@@ -211,6 +265,200 @@ export function AnalyzerPage({
     }
   };
 
+  const handleRegenerateWithAnswers = async () => {
+    if (!analysis || isLoading || isRegenerating) return;
+
+    const submittedAnswers = Object.values(clarificationAnswers).filter(
+      (a) =>
+        (a.status === 'answered' && a.answerText.trim().length > 0) ||
+        a.status === 'not_decided' ||
+        a.status === 'skipped'
+    );
+
+    const answeredCount = submittedAnswers.filter(
+      (a) => a.status === 'answered' && a.answerText.trim().length > 0
+    ).length;
+
+    if (answeredCount === 0) {
+      setRegenerationError(
+        'Please answer at least one clarification question before updating requirements and regenerating the brief.'
+      );
+      return;
+    }
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const seq = ++requestSeqRef.current;
+
+    setRegenerationError(null);
+    setApiError(null);
+    setIsRegenerating(true);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const nextRound = (analysis.clarificationRound ?? 0) + 1;
+      const priorAnswers = clarificationHistory.flatMap((round) =>
+        round.answers
+          .filter((a) => a.status === 'answered' && a.answerText.trim().length > 0)
+          .map((a) => {
+            const stamped = { ...a, roundNumber: a.roundNumber ?? round.roundNumber };
+            return { ...stamped, answerId: ensureStableAnswerId(stamped) };
+          })
+      );
+      const submittedAnswersWithRound: ClarificationAnswer[] = submittedAnswers.map((a) => {
+        const stamped: ClarificationAnswer = { ...a, roundNumber: nextRound };
+        return { ...stamped, answerId: ensureStableAnswerId(stamped) };
+      });
+
+      const previousRequirements = [
+        ...analysis.confirmedRequirements.map((c) => ({
+          id: c.id,
+          stableId: c.stableId,
+          title: c.title,
+          category: c.category,
+          status: 'confirmed' as const,
+          isExclusion: c.isExclusion,
+          constraintKind: c.constraintKind,
+          description: c.description,
+          supportingQuote: c.supportingQuote,
+          matchType: c.quoteVerification.matchType,
+          startOffset: c.quoteVerification.startOffset,
+          endOffset: c.quoteVerification.endOffset,
+          evidenceSource: c.evidenceSource ?? c.quoteVerification.source ?? 'original_request',
+          evidenceQuestionId: c.evidenceQuestionId ?? c.quoteVerification.sourceQuestionId,
+          evidenceAnswerId: c.evidenceAnswerId,
+          historicalEvidence: c.historicalEvidence,
+        })),
+        ...analysis.unclearRequirements.map((u) => ({
+          id: u.id,
+          stableId: u.stableId,
+          title: u.title,
+          category: u.category,
+          status: 'unclear' as const,
+          supportingQuote: u.supportingQuote,
+          matchType: u.quoteVerification.matchType,
+          startOffset: u.quoteVerification.startOffset,
+          endOffset: u.quoteVerification.endOffset,
+          evidenceSource: u.evidenceSource ?? u.quoteVerification.source ?? 'original_request',
+          evidenceQuestionId: u.evidenceQuestionId ?? u.quoteVerification.sourceQuestionId,
+          evidenceAnswerId: u.evidenceAnswerId,
+          explanation: u.explanation,
+          suggestedQuestion: u.suggestedQuestion,
+          cueTags: u.cueTags,
+          downgradedFromConfirmed: u.downgradedFromConfirmed,
+          downgradeReason: u.downgradeReason,
+        })),
+        ...analysis.missingInformation.map((m) => ({
+          id: m.id,
+          stableId: m.stableId,
+          title: m.title,
+          category: m.category,
+          status: 'missing' as const,
+          whyItMatters: m.whyItMatters,
+          suggestedQuestion: m.suggestedQuestion,
+          priority: m.priority,
+        })),
+      ].slice(0, 80);
+
+      const previousRisks = (analysis.risks ?? []).slice(0, 30).map((r) => ({
+        id: r.id,
+        stableId: r.stableId,
+        category: r.category,
+        title: r.title,
+        status: r.status,
+      }));
+
+      const previousQuestions = analysis.clientQuestions.slice(0, 40).map((q) => ({
+        id: q.id,
+        stableId: q.stableId,
+        decisionKey: q.decisionKey,
+        question: q.question,
+        relatedTopic: q.relatedTopic,
+        priority: q.priority,
+        sourceType: q.sourceType,
+        relatedRiskStableIds: q.relatedRiskStableIds,
+        relatedRequirementStableIds: q.relatedRequirementStableIds,
+      }));
+
+      const usedQuestionIds = Array.from(
+        new Set([
+          ...(originalAnalysis?.clientQuestions.map((q) => q.id) ?? []),
+          ...analysis.clientQuestions.map((q) => q.id),
+          ...clarificationHistory.flatMap((round) => round.answers.map((a) => a.questionId)),
+          ...submittedAnswersWithRound.map((a) => a.questionId),
+        ])
+      ).slice(0, 120);
+
+      const updated = await reanalyzeRequestApi(
+        {
+          originalRequest: analysis.originalRequest,
+          clarificationRound: nextRound,
+          previousSummary: {
+            projectTitle: analysis.projectTitle,
+            confirmedTitles: analysis.confirmedRequirements.map((c) => c.title).slice(0, 30),
+            unclearTitles: analysis.unclearRequirements.map((u) => u.title).slice(0, 30),
+            missingTitles: analysis.missingInformation.map((m) => m.title).slice(0, 25),
+            openRiskTitles: (analysis.risks ?? [])
+              .filter((r) => r.status !== 'Resolved')
+              .map((r) => r.title)
+              .slice(0, 15),
+            previousRequirements,
+            previousRisks,
+            previousQuestions,
+            nextQuestionNumber: analysis.nextQuestionNumber,
+            usedQuestionIds,
+            previousConstraints: analysis.constraints.slice(0, 25),
+            previousPendingDecisions: analysis.pendingDecisions.slice(0, 25),
+          },
+          priorAnswers,
+          answers: submittedAnswersWithRound,
+        },
+        controller.signal
+      );
+
+      if (seq !== requestSeqRef.current) {
+        return;
+      }
+
+      onClarificationComplete(updated, submittedAnswersWithRound);
+      void checkAiStatus(false);
+
+      if (updated.analysisMode === 'rule-based-fallback') {
+        onToast(
+          'info',
+          'Gemini AI was unavailable — updated brief using Rule-Based Fallback with your clarification answers.'
+        );
+      } else {
+        onToast(
+          'success',
+          `Clarification Round ${nextRound} complete. Requirements, risks, and brief have been updated.`
+        );
+      }
+    } catch (err) {
+      if (seq !== requestSeqRef.current) {
+        return;
+      }
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        onToast('info', 'Brief regeneration cancelled. Your answers were preserved.');
+      } else if (err instanceof ClientApiError) {
+        setRegenerationError(err.message);
+        void checkAiStatus(false);
+      } else {
+        setRegenerationError(
+          'Unable to regenerate the brief right now. Your original brief and clarification answers are safely preserved — please retry.'
+        );
+      }
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setIsRegenerating(false);
+        abortControllerRef.current = null;
+      }
+    }
+  };
+
   const handleCancel = () => {
     cancelInFlightAnalysis();
     onToast('info', 'Analysis cancelled.');
@@ -223,6 +471,7 @@ export function AnalyzerPage({
       onChangeRequestText(result.text);
       setValidationError(null);
       setApiError(null);
+      setRegenerationError(null);
       onToast('success', result.message);
     } else {
       onToast('info', result.message);
@@ -234,6 +483,7 @@ export function AnalyzerPage({
     onChangeRequestText('');
     setValidationError(null);
     setApiError(null);
+    setRegenerationError(null);
     onToast('info', 'Input text cleared.');
   };
 
@@ -243,6 +493,7 @@ export function AnalyzerPage({
     onChangeRequestText(sampleText);
     setValidationError(null);
     setApiError(null);
+    setRegenerationError(null);
     setPendingExample(null);
     setShowExamplesMenu(false);
     onToast('info', `Loaded sample: ${title}. Click Analyze Request to generate a new brief.`);
@@ -257,8 +508,33 @@ export function AnalyzerPage({
     applySelectedExample(sampleText, title);
   };
 
+  const displayedAnalysis =
+    viewingSnapshot === 'original' && originalAnalysis ? originalAnalysis : analysis;
+
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+      {/* Corrupted Local Storage Safe Recovery Banner */}
+      {storageRecoveryNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-start justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-100"
+        >
+          <div className="flex items-start gap-2.5">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+            <p className="text-xs leading-relaxed">{storageRecoveryNotice}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onDismissStorageRecoveryNotice}
+            aria-label="Dismiss storage recovery notice"
+            className="shrink-0 rounded p-1 text-sky-700 hover:bg-sky-100 dark:text-sky-300 dark:hover:bg-sky-900/50"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Page Header + Verified AI Connection Status */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -266,8 +542,8 @@ export function AnalyzerPage({
             Brief Analyzer
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Paste any client request — website, mobile app, e-commerce, college project, or custom
-            software — to extract verified requirements and gaps.
+            Paste any client request to extract evidence-linked requirements, detect scope risks,
+            answer client questions interactively, and export a professional A4 PDF brief.
           </p>
         </div>
 
@@ -348,7 +624,7 @@ export function AnalyzerPage({
             <button
               type="button"
               onClick={handlePasteClipboard}
-              disabled={isLoading}
+              disabled={isLoading || isRegenerating}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <ClipboardPaste className="h-3.5 w-3.5" />
@@ -359,7 +635,7 @@ export function AnalyzerPage({
               <button
                 type="button"
                 onClick={() => setShowExamplesMenu((prev) => !prev)}
-                disabled={isLoading}
+                disabled={isLoading || isRegenerating}
                 aria-expanded={showExamplesMenu}
                 aria-haspopup="menu"
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -397,7 +673,7 @@ export function AnalyzerPage({
             <button
               type="button"
               onClick={handleClearInput}
-              disabled={isLoading || requestText.length === 0}
+              disabled={isLoading || isRegenerating || requestText.length === 0}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Eraser className="h-3.5 w-3.5" />
@@ -413,7 +689,7 @@ export function AnalyzerPage({
             onChangeRequestText(e.target.value);
             if (validationError) setValidationError(null);
           }}
-          disabled={isLoading}
+          disabled={isLoading || isRegenerating}
           rows={6}
           placeholder='Example: "I need a modern website for my restaurant. It should have online ordering, show our menu and look premium. I want it ready as soon as possible."'
           aria-invalid={Boolean(validationError) || isOverLimit}
@@ -444,7 +720,11 @@ export function AnalyzerPage({
               ·
             </span>
             <span className="text-slate-500 dark:text-slate-400">
-              Minimum {MIN_REQUEST_LENGTH} characters ({trimmedLength >= MIN_REQUEST_LENGTH ? 'ready' : `${MIN_REQUEST_LENGTH - trimmedLength} more needed`})
+              Minimum {MIN_REQUEST_LENGTH} characters (
+              {trimmedLength >= MIN_REQUEST_LENGTH
+                ? 'ready'
+                : `${MIN_REQUEST_LENGTH - trimmedLength} more needed`}
+              )
             </span>
           </div>
 
@@ -463,7 +743,7 @@ export function AnalyzerPage({
             <button
               type="button"
               onClick={runAnalysis}
-              disabled={isLoading}
+              disabled={isLoading || isRegenerating}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF]"
             >
               {isLoading ? (
@@ -481,13 +761,13 @@ export function AnalyzerPage({
           </div>
         </div>
 
-        {/* Privacy Notice */}
+        {/* Privacy & Local Recovery Notice */}
         <div className="mt-4 flex items-start gap-2 rounded-lg bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-slate-600 dark:bg-[#0B1120] dark:text-slate-400">
           <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
           <p>
-            Submitted text is processed by BriefReady's server and sent to Google Gemini when the API
-            is available. Do not paste passwords, API keys, personal identifiers, or confidential
-            business secrets.
+            Submitted text is analyzed server-side via Google Gemini and saved locally in this
+            browser (unencrypted) for refresh recovery — no server database is used. Do not enter
+            passwords, API keys, personal identifiers, or confidential secrets.
           </p>
         </div>
 
@@ -534,7 +814,8 @@ export function AnalyzerPage({
             )}
           </div>
         )}
-        {/* Inline confirmation before discarding unsaved brief edits to load a sample */}
+
+        {/* Inline confirmation before discarding unsaved brief edits / clarification answers */}
         {pendingExample && (
           <div
             role="alertdialog"
@@ -543,10 +824,11 @@ export function AnalyzerPage({
           >
             <div>
               <p id="replace-edits-heading" className="font-semibold">
-                Replace your edited brief with &ldquo;{pendingExample.title}&rdquo;?
+                Replace your current brief with &ldquo;{pendingExample.title}&rdquo;?
               </p>
               <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-200">
-                Loading a different sample clears the current analysis and any unsaved manual edits.
+                Loading a different sample clears the current analysis, clarification answers, and
+                any manual brief edits.
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -562,7 +844,7 @@ export function AnalyzerPage({
                 onClick={() => applySelectedExample(pendingExample.text, pendingExample.title)}
                 className="min-h-[38px] rounded-lg bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0D6660] dark:bg-[#14B8A6] dark:text-[#0F172A]"
               >
-                Discard Edits &amp; Load Sample
+                Discard &amp; Load Sample
               </button>
             </div>
           </div>
@@ -580,12 +862,12 @@ export function AnalyzerPage({
             <Loader2 className="h-5 w-5 animate-spin text-[#0F766E] dark:text-[#14B8A6]" />
             <div>
               <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
-                Running BriefReady Clarification Pipeline...
+                Running BriefReady Clarification &amp; Scope-Risk Pipeline...
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Attempting Gemini extraction, validating any structured response (Gate 1), verifying
-                exact source quotes (Gate 2), checking ambiguity/negation cues (Gate 3), and running
-                semantic consistency review (Gate 4).
+                Extracting structured items with Gemini, validating Zod schema (Gate 1), verifying
+                exact quotes (Gate 2), checking ambiguity &amp; negation rules (Gate 3), semantic
+                consistency (Gate 4), and scope-risk &amp; contradiction detection.
               </p>
             </div>
           </div>
@@ -594,7 +876,7 @@ export function AnalyzerPage({
               '1. Gemini Extraction & Zod',
               '2. Exact Quote Verification',
               '3. Cue & Negation Rules',
-              '4. Semantic Consistency Review',
+              '4. Semantic & Scope-Risk Checks',
             ].map((stage) => (
               <div
                 key={stage}
@@ -650,9 +932,21 @@ export function AnalyzerPage({
 
       {/* Results Dashboard or Empty State */}
       <div ref={resultsTopRef}>
-        {analysis ? (
+        {displayedAnalysis ? (
           <ResultsDashboard
-            analysis={analysis}
+            analysis={displayedAnalysis}
+            originalAnalysis={originalAnalysis}
+            viewingSnapshot={viewingSnapshot}
+            onChangeViewingSnapshot={onChangeViewingSnapshot}
+            clarificationAnswers={clarificationAnswers}
+            clarificationHistory={clarificationHistory}
+            comparison={comparison}
+            isLoading={isLoading}
+            isRegenerating={isRegenerating}
+            regenerationError={regenerationError}
+            hasManualBriefEdits={customBriefText !== null}
+            onUpdateClarificationAnswer={onUpdateClarificationAnswer}
+            onRegenerateWithAnswers={() => void handleRegenerateWithAnswers()}
             isStale={isStaleResults}
             customBriefText={customBriefText}
             onUpdateBriefText={onUpdateBriefText}
@@ -678,7 +972,8 @@ export function AnalyzerPage({
               <strong className="font-semibold text-[#0F172A] dark:text-slate-200">
                 Analyze Request
               </strong>
-              , or load one of our six sample requests to see how BriefReady builds an evidence-linked analysis.
+              , or load one of our six sample requests to explore evidence verification, scope-risk
+              detection, interactive clarification, and PDF export.
             </p>
           </div>
         ) : null}

@@ -1,4 +1,9 @@
-import type { ApiErrorPayload, BriefAnalysis, HealthResponse } from '../shared/types';
+import type {
+  ApiErrorPayload,
+  BriefAnalysis,
+  ClarificationAnswer,
+  HealthResponse,
+} from '../shared/types';
 
 export class ClientApiError extends Error {
   public readonly status: number;
@@ -29,8 +34,9 @@ export async function fetchHealth(
 
 const CLIENT_ANALYZE_TIMEOUT_MS = 50_000;
 
-export async function analyzeRequestApi(
-  requestText: string,
+async function postBriefApi<TBody>(
+  endpoint: string,
+  payload: TBody,
   signal?: AbortSignal
 ): Promise<BriefAnalysis> {
   const controller = new AbortController();
@@ -57,17 +63,17 @@ export async function analyzeRequestApi(
   try {
     let res: Response;
     try {
-      res = await fetch('/api/analyze', {
+      res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestText }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
     } catch (err) {
       if (timedOut) {
         throw new ClientApiError(504, {
           error:
-            'The analysis request timed out after 50 seconds. Please retry or shorten the request.',
+            'The request timed out after 50 seconds. Your work is preserved — please retry.',
           code: 'AI_TIMEOUT',
           retryable: true,
         });
@@ -112,7 +118,7 @@ export async function analyzeRequestApi(
     if (!res.ok) {
       const errPayload = body as Partial<ApiErrorPayload>;
       throw new ClientApiError(res.status, {
-        error: errPayload.error ?? 'Unable to analyze the project request right now.',
+        error: errPayload.error ?? 'Unable to process the project request right now.',
         code: errPayload.code ?? 'INTERNAL_ERROR',
         retryable: errPayload.retryable ?? res.status >= 500,
         details: errPayload.details,
@@ -126,4 +132,89 @@ export async function analyzeRequestApi(
       signal.removeEventListener('abort', onExternalAbort);
     }
   }
+}
+
+export async function analyzeRequestApi(
+  requestText: string,
+  signal?: AbortSignal
+): Promise<BriefAnalysis> {
+  return postBriefApi('/api/analyze', { requestText }, signal);
+}
+
+export interface ReanalyzeApiParams {
+  originalRequest: string;
+  clarificationRound: number;
+  previousSummary?: {
+    projectTitle?: string;
+    confirmedTitles?: string[];
+    unclearTitles?: string[];
+    missingTitles?: string[];
+    openRiskTitles?: string[];
+    previousRequirements?: Array<{
+      id: string;
+      stableId?: string;
+      title: string;
+      category?: string;
+      status: 'confirmed' | 'unclear' | 'missing';
+      isExclusion?: boolean;
+      constraintKind?: 'exclusion' | 'constraint';
+      description?: string;
+      supportingQuote?: string;
+      matchType?: 'exact' | 'normalized' | 'unverified';
+      startOffset?: number | null;
+      endOffset?: number | null;
+      evidenceSource?: 'original_request' | 'clarification_answer' | 'user_edited';
+      evidenceQuestionId?: string;
+      evidenceAnswerId?: string;
+      historicalEvidence?: BriefAnalysis['confirmedRequirements'][number]['historicalEvidence'];
+      explanation?: string;
+      whyItMatters?: string;
+      suggestedQuestion?: string;
+      priority?: 'High' | 'Medium' | 'Low';
+      cueTags?: string[];
+      downgradedFromConfirmed?: boolean;
+      downgradeReason?: string;
+    }>;
+    previousRisks?: Array<{
+      id: string;
+      stableId?: string;
+      title: string;
+      category:
+        | 'Contradictory Requirements'
+        | 'Scope Creep Risks'
+        | 'Budget & Scope Risks'
+        | 'Timeline & Scope Risks'
+        | 'Dependency Risks'
+        | 'Privacy & Security Risks';
+      status: 'Open' | 'Needs Clarification' | 'Resolved';
+      dependencyState?: 'unresolved' | 'decision_resolved_dependency_pending' | 'resolved';
+    }>;
+    previousQuestions?: Array<{
+      id: string;
+      stableId?: string;
+      decisionKey?: string;
+      question: string;
+      relatedTopic: string;
+      priority: 'High' | 'Medium' | 'Low';
+      whyItMatters?: string;
+      relatedItemIds?: string[];
+      relatedRequirementStableIds?: string[];
+      relatedRiskIds?: string[];
+      relatedRiskStableIds?: string[];
+      sourceType?: 'requirement' | 'risk';
+    }>;
+    nextQuestionNumber?: number;
+    usedQuestionIds?: string[];
+    previousConstraints?: string[];
+    previousPendingDecisions?: string[];
+  };
+  priorAnswers?: ClarificationAnswer[];
+  answers: ClarificationAnswer[];
+}
+
+export async function reanalyzeRequestApi(
+  params: ReanalyzeApiParams,
+  signal?: AbortSignal
+): Promise<BriefAnalysis> {
+  return postBriefApi('/api/reanalyze', params, signal);
 }

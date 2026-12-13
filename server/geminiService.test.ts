@@ -10,8 +10,9 @@ import {
   getConfiguredFallbackModels,
   getConfiguredModel,
   isGeminiConfigured,
+  reanalyzeClientRequest,
   resolveGeminiApiKey,
-} from './geminiService';
+} from './geminiService.ts';
 import {
   analyzeRequestRuleBased,
   RULE_BASED_FALLBACK_LABEL,
@@ -246,4 +247,134 @@ test('Controlled simulated Gemini API failure triggers honest Rule-Based Fallbac
     clearAiStatusCacheForTests();
   }
 });
+
+test('Controlled mocked fallback: Timeout, HTTP 429, and invalid structured JSON all activate honest Rule-Based Fallback with verified evidence', async () => {
+  const input =
+    'Build an online bakery website with cake catalogue and UPI payments, but do not store card details. Need it soon.';
+  const simulatedFailures: Array<{ label: string; err: Error }> = [
+    {
+      label: 'Timeout (AbortError)',
+      err: Object.assign(new Error('The operation was aborted due to timeout'), {
+        name: 'AbortError',
+      }),
+    },
+    {
+      label: 'HTTP 429 Quota / Rate Limit',
+      err: Object.assign(
+        new Error('429 RESOURCE_EXHAUSTED: Quota exceeded for requests per minute'),
+        { status: 429 }
+      ),
+    },
+    {
+      label: 'Invalid Structured JSON Schema',
+      err: Object.assign(new Error('Unexpected token < in JSON at position 0'), {
+        code: 'AI_SCHEMA_INVALID',
+      }),
+    },
+  ];
+
+  try {
+    for (const scenario of simulatedFailures) {
+      clearAiStatusCacheForTests();
+      const result = await analyzeClientRequest(input, undefined, {
+        _forceFailureForTest: scenario.err,
+      });
+
+      assert.equal(
+        result.analysisMode,
+        'rule-based-fallback',
+        `${scenario.label} must activate rule-based-fallback`
+      );
+      assert.equal(result.fallbackLabel, RULE_BASED_FALLBACK_LABEL);
+      assert.equal(result.trustGateSummary.modelCallsUsed, 0);
+      assert.equal(result.trustGateSummary.gate2UnverifiedCount, 0);
+
+      for (const req of [...result.confirmedRequirements, ...result.unclearRequirements]) {
+        assert.notEqual(
+          req.quoteVerification.matchType,
+          'unverified',
+          `${scenario.label} must never emit unverified quotes`
+        );
+      }
+      assert.ok(
+        result.confirmedRequirements.some((r) => !r.isExclusion && /UPI payments/i.test(r.supportingQuote)),
+        `${scenario.label} must preserve positive UPI payments requirement`
+      );
+      assert.ok(
+        result.confirmedRequirements.some((r) => r.isExclusion && /do not store card details/i.test(r.supportingQuote)),
+        `${scenario.label} must preserve card-detail privacy constraint`
+      );
+    }
+  } finally {
+    clearAiStatusCacheForTests();
+  }
+});
+
+test('Controlled mocked fallback: reanalyzeClientRequest preserves clarification answers with valid provenance under simulated outage and recovers cleanly', async () => {
+  const originalRequest =
+    'Build a bakery website where customers can browse cakes and order online soon.';
+  const simulated503 = Object.assign(new Error('503 Service Unavailable: upstream timeout'), {
+    status: 503,
+  });
+
+  try {
+    const fallbackReanalysis = await reanalyzeClientRequest(
+      {
+        originalRequest,
+        clarificationRound: 1,
+        priorAnswers: [],
+        answers: [
+          {
+            questionId: 'Q1',
+            questionText: 'What is your exact target launch date?',
+            relatedTopic: 'Timeline & Milestones',
+            status: 'answered',
+            answerText: 'Launch by 2026-06-15 for our anniversary.',
+            updatedAt: new Date().toISOString(),
+          },
+          {
+            questionId: 'Q2',
+            questionText: 'What visual style do you prefer?',
+            relatedTopic: 'Visual Design',
+            status: 'answered',
+            answerText:
+              'Premium minimalist style with warm neutral colours; we do not have example websites.',
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+      },
+      undefined,
+      { _forceFailureForTest: simulated503 }
+    );
+
+    assert.equal(fallbackReanalysis.analysisMode, 'rule-based-fallback');
+    assert.equal(fallbackReanalysis.fallbackLabel, RULE_BASED_FALLBACK_LABEL);
+    assert.equal(fallbackReanalysis.clarificationRound, 1);
+
+    // Submitted clarification answers MUST be preserved with exact clarification_answer provenance
+    const answerBackedConfirmed = fallbackReanalysis.confirmedRequirements.filter(
+      (r) => r.evidenceSource === 'clarification_answer'
+    );
+    assert.ok(
+      answerBackedConfirmed.length >= 2,
+      `Expected at least 2 answer-backed confirmed requirements preserved in fallback, got ${answerBackedConfirmed.length}`
+    );
+    assert.ok(
+      answerBackedConfirmed.some(
+        (r) => !r.isExclusion && /warm neutral colours/i.test(`${r.description} ${r.supportingQuote}`)
+      ),
+      'Positive visual design preference must be preserved as non-exclusion even in fallback'
+    );
+    assert.ok(
+      fallbackReanalysis.constraints.some((c) => /example websites/i.test(c)),
+      'Missing example websites must be recorded under constraints in fallback'
+    );
+
+    // Safe recovery: clearing cached failure status restores clean state without throwing
+    clearAiStatusCacheForTests();
+  } finally {
+    clearAiStatusCacheForTests();
+  }
+});
+
 

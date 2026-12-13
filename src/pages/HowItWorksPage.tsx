@@ -21,7 +21,7 @@ const WORKFLOW_STEPS = [
   {
     num: '02',
     title: 'AI Extraction',
-    desc: 'When Gemini is available, Express sends the untrusted request with a strict structured JSON schema; otherwise, the server uses a clearly labeled rule-based fallback.',
+    desc: 'Our Express server sends the untrusted request to Google Gemini with a strict structured JSON schema.',
   },
   {
     num: '03',
@@ -35,18 +35,23 @@ const WORKFLOW_STEPS = [
   },
   {
     num: '05',
-    title: 'Requirement Classification',
-    desc: 'Gate 3 enforces ambiguity, negation, and optional/conditional rules, followed by Gate 4 semantic consistency review.',
+    title: 'Classification & Scope-Risk Detection',
+    desc: 'Gate 3 enforces ambiguity, negation, and conditional rules, Gate 4 runs semantic consistency checks, and the risk module flags contradictions, budget/timeline, dependency, and privacy risks.',
   },
   {
     num: '06',
-    title: 'Client Questions & Deliverables',
-    desc: 'Generates prioritized High/Medium/Low client questions and separates Confirmed deliverables from Proposed ones.',
+    title: 'Interactive Clarification Loop',
+    desc: 'Answer client questions inside the Clarification Workspace (or mark Not Decided / Skipped) and regenerate via POST /api/reanalyze with strict provenance tracking.',
   },
   {
     num: '07',
-    title: 'Editable Project Brief',
-    desc: 'You inspect evidence highlights, adjust classifications or text, and copy the clean Markdown brief to send to your client.',
+    title: 'Deliverables & Editable Brief',
+    desc: 'Inspect before-and-after changes, manage Confirmed vs. Proposed deliverables, edit the project brief in place, and recover work safely across browser refreshes.',
+  },
+  {
+    num: '08',
+    title: 'Copy Markdown or Export A4 PDF',
+    desc: 'Copy clean Markdown to send to your client or download a structured multi-page A4 Project Brief PDF containing verified evidence, risks, and your latest edits.',
   },
 ];
 
@@ -68,8 +73,8 @@ const FOUR_TRUST_GATES = [
   },
   {
     gate: 'Gate 4 — Semantic Consistency Review',
-    what: 'Deterministic server-side checks compare each requirement against its verified source quote for lexical grounding and negation alignment. Gate 4 makes no additional Gemini calls.',
-    safeguard: 'Items with weak lexical grounding or mismatched negation are downgraded to Unclear; cases that need judgment are flagged for manual review.',
+    what: 'A second batched Gemini review checks whether each verified source quote truly supports the requirement title and description without overstating scope.',
+    safeguard: 'Items whose quote does not support the claim are downgraded to Unclear. If Gate 4 cannot run, Confirmed items are explicitly marked as needing manual human review.',
   },
 ];
 
@@ -220,8 +225,10 @@ export function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
             </li>
           </ul>
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            If you reclassify items during review, the score recalculates immediately and marks the
-            brief as User-Reviewed.
+            Scope-Risk &amp; Contradiction Assessment is tracked in its own dedicated tab and does
+            not modify the Readiness Score formula above. During interactive clarification rounds,
+            evidence from the original request stays distinct from client clarification answers
+            (&ldquo;From Original Client Request&rdquo; vs. &ldquo;From Clarification Answer&rdquo;).
           </p>
         </div>
 

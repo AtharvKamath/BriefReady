@@ -11,6 +11,7 @@ import type {
   ValidationWarning,
 } from './types.ts';
 import {
+  analyzeMixedStatementClauses,
   calculateReadinessScore,
   detectAmbiguityCues,
   detectNegationCue,
@@ -20,8 +21,13 @@ import {
   getConstraintKind,
   reconcileDeliverables,
   splitIntoSentenceSpans,
+  validateCrossReferencesAndConsistency,
   verifySourceQuote,
 } from './verification.ts';
+import {
+  mergeRiskQuestionsIntoClientQuestions,
+  validateAndEnrichRisks,
+} from './riskDetection.ts';
 
 export const RULE_BASED_FALLBACK_LABEL = 'Rule-Based Analysis — Gemini AI Unavailable';
 
@@ -59,15 +65,22 @@ const CONCRETE_FEATURE_PATTERNS: FeaturePattern[] = [
     title: 'Booking or appointment scheduling',
     category: 'Features & Functionality',
     deliverableName: 'Booking & scheduling module',
-    deliverableDescription: 'Appointment, slot, or class booking workflow stated by the client.',
-    regex: /\b(appointment\s*(?:booking|slots?|scheduling|system)?|class\s*booking|booking\s*(?:website|system|form|slots?)|table\s*reservation|schedule\s*appointments?)\b/i,
+    deliverableDescription: 'Appointment, event, slot, or class booking workflow stated by the client.',
+    regex: /\b(appointment\s*(?:booking|slots?|scheduling|system)?|class\s*booking|event\s*booking(?:\s*(?:platform|website|system))?|booking\s*(?:website|platform|system|form|slots?)|table\s*reservation|schedule\s*appointments?)\b/i,
   },
   {
     title: 'Notifications or automated reminders',
     category: 'Features & Functionality',
     deliverableName: 'Notification & reminder system',
-    deliverableDescription: 'Automated reminders or notifications referenced by the client.',
-    regex: /\b(due[- ]?date\s*reminders?|sms\s*reminders?|email\s*notifications?|push\s*notifications?|whatsapp\s*(?:alerts?|reminders?|notifications?)|automated\s*reminders?|daily\s*reminders?|\breminders\b)\b/i,
+    deliverableDescription: 'Automated reminders, confirmations, or notifications referenced by the client.',
+    regex: /\b(due[- ]?date\s*reminders?|sms\s*reminders?|email\s*(?:notifications?|confirmations?)|automated\s*(?:email\s*)?confirmations?|push\s*notifications?|whatsapp\s*(?:alerts?|reminders?|notifications?)|automated\s*reminders?|daily\s*reminders?|\breminders\b)\b/i,
+  },
+  {
+    title: 'Digital tickets or QR-code passes',
+    category: 'Features & Functionality',
+    deliverableName: 'Digital ticketing & QR-code passes',
+    deliverableDescription: 'Digital ticket generation or QR-code pass capability requested by the client.',
+    regex: /\b(qr[\s-]?code\s*tickets?|digital\s*tickets?|event\s*tickets?|e[\s-]?tickets?|ticket\s*selection)\b/i,
   },
   {
     title: 'Product catalog or menu display',
@@ -130,7 +143,7 @@ const CONCRETE_FEATURE_PATTERNS: FeaturePattern[] = [
     category: 'Features & Functionality',
     deliverableName: 'Payment gateway integration',
     deliverableDescription: 'Payment gateway or checkout integration explicitly stated by the client.',
-    regex: /\b(stripe\s*payments?|upi\s*payments?|online\s*payments?|payment\s*gateway|stripe|razorpay|credit\s*card\s*payments?)\b/i,
+    regex: /\b(stripe\s*payments?|upi\s*payments?|online\s*payments?|payment\s*integration|payment\s*processing|payment\s*gateway|stripe|razorpay|credit\s*card\s*payments?)\b/i,
   },
   {
     title: 'Delivery or dispatch assignment',
@@ -147,39 +160,11 @@ const CONCRETE_FEATURE_PATTERNS: FeaturePattern[] = [
     regex: /\b(logo\s*is\s*ready|have\s*(?:a|our)\s*logo|brand\s*guidelines?\s*ready)\b/i,
   },
   {
-    title: 'Homepage',
-    category: 'Pages & Screens',
-    deliverableName: 'Homepage',
-    deliverableDescription: 'Homepage explicitly requested by the client.',
-    regex: /\b(homepage|home\s+page)\b/i,
-  },
-  {
-    title: 'Menu with item names and prices',
-    category: 'Content & Assets',
-    deliverableName: 'Menu with item names and prices',
-    deliverableDescription: 'Menu display with named items and prices explicitly requested by the client.',
-    regex: /\bmenu\b[\s\S]{0,80}\b(item\s+names?|prices?|pricing)\b|\b(item\s+names?|prices?|pricing)\b[\s\S]{0,80}\bmenu\b/i,
-  },
-  {
-    title: 'Photo gallery',
-    category: 'Content & Assets',
-    deliverableName: 'Photo gallery',
-    deliverableDescription: 'Photo or image gallery explicitly requested by the client.',
-    regex: /\b(photo|image)\s+gallery\b/i,
-  },
-  {
-    title: 'Opening hours and location details',
-    category: 'Content & Assets',
-    deliverableName: 'Opening hours and location details',
-    deliverableDescription: 'Opening hours plus address, location, or map link explicitly requested by the client.',
-    regex: /\b(?:opening|business)\s+hours\b[\s\S]{0,80}\b(?:address|location|map)\b|\b(?:address|location|map)\b[\s\S]{0,80}\b(?:opening|business)\s+hours\b/i,
-  },
-  {
-    title: 'Pickup ordering request form',
-    category: 'Features & Functionality',
-    deliverableName: 'Pickup ordering request form',
-    deliverableDescription: 'Pickup order request form explicitly requested by the client.',
-    regex: /\bpick[- ]?up\b[\s\S]{0,60}\border(?:ing)?\b[\s\S]{0,40}\b(?:request\s+)?form\b/i,
+    title: 'Visual design & colour direction',
+    category: 'Visual Design',
+    deliverableName: 'Visual design & theme implementation',
+    deliverableDescription: 'UI styling and colour palette aligned with client visual direction.',
+    regex: /\b((?:modern\s+)?blue\s+design|warm\s+neutral\s+colou?rs?|minimalist\s+styl(?:e|ing)[^.;]{0,35}colou?rs?|responsive\s+web\s*site|dark\s+theme|light\s+theme)\b/i,
   },
 ];
 
@@ -330,38 +315,37 @@ export function analyzeRequestRuleBased(
   const rawDeliverables: DeliverableItem[] = [];
   let dSeq = 1;
 
+  const missingReferenceNotes: string[] = [];
+
   for (const span of spans) {
-    const clause = span.text;
+    const sentence = span.text;
     // Skip pure prompt-injection commands
-    if (detectPromptInjection(clause).length > 0) {
+    if (detectPromptInjection(sentence).length > 0) {
       continue;
     }
 
-    const optionalCues = detectOptionalOrConditionalCues(clause);
-    const ambiguityCues = detectAmbiguityCues(clause);
-    const hasNegation = detectNegationCue(clause);
-    const hasContradiction = detectSentenceLevelContradiction(originalRequest, clause);
+    const hasContradiction = detectSentenceLevelContradiction(originalRequest, sentence);
 
     // 0. Handle direct contradictions first -> always Unclear, never Confirmed
     if (hasContradiction) {
-      const key = `conflict:${clause.toLowerCase()}`;
+      const key = `conflict:${sentence.toLowerCase()}`;
       if (!seenUnclearKeys.has(key)) {
         seenUnclearKeys.add(key);
         gate2ExactMatches++;
         unclearRequirements.push({
           id: `U${uSeq++}`,
-          title: `Conflicting instruction: "${clause}"`,
-          supportingQuote: clause,
+          title: `Conflicting instruction: "${sentence}"`,
+          supportingQuote: sentence,
           quoteVerification: {
             matchType: 'exact',
-            originalQuote: clause,
-            matchedText: clause,
+            originalQuote: sentence,
+            matchedText: sentence,
             startOffset: span.startOffset,
             endOffset: span.endOffset,
           },
           explanation:
             'This statement conflicts with another sentence in the client request, so it cannot be treated as confirmed until clarified.',
-          suggestedQuestion: `Your request contains conflicting instructions regarding "${clause}". Should this feature be included or excluded?`,
+          suggestedQuestion: `Your request contains conflicting instructions regarding "${sentence}". Should this feature be included or excluded?`,
           category: 'Features & Functionality',
           cueTags: ['Conflicting instructions'],
           needsHumanReview: true,
@@ -370,11 +354,22 @@ export function analyzeRequestRuleBased(
       continue;
     }
 
-    // 1. Detect explicit unambiguous exclusions/constraints using the complete sentence
-    if (hasNegation && optionalCues.length === 0) {
-      const kind = getConstraintKind(clause);
+    const clauseBreakdown = analyzeMixedStatementClauses(sentence);
+
+    // Record missing reference material notes separately (NEVER as feature exclusions!)
+    for (const refClause of clauseBreakdown.missingReferenceClauses) {
+      missingReferenceNotes.push(refClause.text.trim());
+    }
+
+    // 1. Detect explicit unambiguous exclusions/constraints clause by clause
+    for (const negClause of clauseBreakdown.negativeExclusionClauses) {
+      const negText = negClause.text;
+      const negOptCues = detectOptionalOrConditionalCues(negText);
+      if (negOptCues.length > 0) continue;
+
+      const kind = getConstraintKind(negText);
       const title =
-        kind === 'constraint' ? `Privacy / data constraint: ${clause}` : `Excluded: ${clause}`;
+        kind === 'constraint' ? `Privacy / data constraint: ${negText}` : `Excluded: ${negText}`;
       if (!seenConfirmedTitles.has(title.toLowerCase())) {
         seenConfirmedTitles.add(title.toLowerCase());
         gate2ExactMatches++;
@@ -387,184 +382,171 @@ export function analyzeRequestRuleBased(
               ? 'The client explicitly stated this data/privacy constraint; it must be respected during implementation.'
               : 'The client explicitly excluded this capability from scope; do not add as an implementation deliverable.',
           category: kind === 'constraint' ? 'Tech & Hosting' : 'Features & Functionality',
-          supportingQuote: clause,
+          supportingQuote: negText,
           quoteVerification: {
             matchType: 'exact',
-            originalQuote: clause,
-            matchedText: clause,
-            startOffset: span.startOffset,
-            endOffset: span.endOffset,
+            originalQuote: negText,
+            matchedText: negText,
+            startOffset: span.startOffset + negClause.startOffset,
+            endOffset: span.startOffset + negClause.endOffset,
           },
           isExclusion: true,
           constraintKind: kind,
           semanticCheck: {
             verdict: 'supports',
-            reason: 'Deterministic rule-based full-sentence negation match verified verbatim in the request.',
+            reason: 'Deterministic rule-based clause-level negation match verified verbatim in the request.',
           },
           needsHumanReview: false,
         });
       }
     }
 
-    // 2. Detect optional / conditional clauses -> ALWAYS Unclear, never Confirmed
-    if (optionalCues.length > 0) {
-      const key = `opt:${clause.toLowerCase()}`;
-      if (!seenUnclearKeys.has(key)) {
-        seenUnclearKeys.add(key);
-        gate2ExactMatches++;
-        unclearRequirements.push({
-          id: `U${uSeq++}`,
-          title: `Optional or conditional scope (${optionalCues.join(', ')})`,
-          supportingQuote: clause,
-          quoteVerification: {
-            matchType: 'exact',
-            originalQuote: clause,
-            matchedText: clause,
-            startOffset: span.startOffset,
-            endOffset: span.endOffset,
-          },
-          explanation: `Contains ${optionalCues.join('/')} wording, so this item cannot be treated as a firm commitment without explicit confirmation.`,
-          suggestedQuestion: `Should "${clause}" be included in version 1, or deferred as an optional phase?`,
-          category: 'Features & Functionality',
-          cueTags: optionalCues,
-          needsHumanReview: true,
-        });
-      }
-    }
+    // 2 & 3. Process each positive clause independently so mixed sentences confirm positive requirements accurately
+    for (const posClause of clauseBreakdown.positiveClauses) {
+      const clause = posClause.text;
+      const clauseAbsStart = span.startOffset + posClause.startOffset;
+      const clauseAbsEnd = span.startOffset + posClause.endOffset;
+      const optionalCues = detectOptionalOrConditionalCues(clause);
+      const ambiguityCues = detectAmbiguityCues(clause);
 
-    // 3. Detect concrete capabilities ONLY in non-optional clauses
-    if (optionalCues.length === 0) {
-      for (const pattern of CONCRETE_FEATURE_PATTERNS) {
-        const match = clause.match(pattern.regex);
-        if (!match || match.index === undefined) continue;
-
-        // Guard: do not emit a positive confirmed requirement if that matched phrase is negated
-        const localWindowStart = Math.max(0, match.index - 32);
-        const localWindow = clause.slice(localWindowStart, match.index + match[0].length + 18);
-        if (detectNegationCue(localWindow) || (hasNegation && !/,\s*(?:just|only|but)\b/i.test(clause))) {
-          continue;
-        }
-
-        if (seenConfirmedTitles.has(pattern.title.toLowerCase())) continue;
-
-        const snippet = extractVerbatimSnippet(clause, match.index, match[0].length);
-        const verification = verifySourceQuote(originalRequest, snippet);
-        if (verification.matchType === 'unverified' || !verification.matchedText) continue;
-
-        seenConfirmedTitles.add(pattern.title.toLowerCase());
-        if (verification.matchType === 'exact') gate2ExactMatches++;
-        else gate2NormalizedMatches++;
-
-        const reqId = `C${cSeq++}`;
-        confirmedRequirements.push({
-          id: reqId,
-          title: pattern.title,
-          description: `Explicitly referenced in the client request ("${verification.matchedText}"). Detailed scope and acceptance criteria should still be confirmed.`,
-          category: pattern.category,
-          supportingQuote: verification.matchedText,
-          quoteVerification: verification,
-          isExclusion: false,
-          semanticCheck: {
-            verdict: 'supports',
-            reason: 'Deterministic rule-based match verified verbatim in the original request.',
-          },
-          needsHumanReview: true,
-          reviewNote: 'Generated in Rule-Based Fallback mode; review carefully with the client.',
-        });
-
-        rawDeliverables.push({
-          id: `D${dSeq++}`,
-          name: pattern.deliverableName,
-          description: pattern.deliverableDescription,
-          status: 'confirmed',
-          linkedRequirementIds: [reqId],
-          supportingEvidence: verification.matchedText,
-          evidenceVerified: true,
-          checked: false,
-        });
-      }
-    }
-
-    // 4. Detect vague / subjective / ambiguous wording -> Unclear items with exact quotes
-    if (ambiguityCues.length > 0) {
-      const key = `amb:${ambiguityCues.join(',')}:${clause.toLowerCase()}`;
-      if (!seenUnclearKeys.has(key)) {
-        seenUnclearKeys.add(key);
-        gate2ExactMatches++;
-
-        const cueList = ambiguityCues.join(', ');
-        unclearRequirements.push({
-          id: `U${uSeq++}`,
-          title: `Subjective or unquantified wording (${cueList})`,
-          supportingQuote: clause,
-          quoteVerification: {
-            matchType: 'exact',
-            originalQuote: clause,
-            matchedText: clause,
-            startOffset: span.startOffset,
-            endOffset: span.endOffset,
-          },
-          explanation: `The phrase includes subjective or unmeasured terms (${cueList}) that can be interpreted differently by client and developer.`,
-          suggestedQuestion: `What specific, measurable criteria or examples define "${cueList}" for this project?`,
-          category: ambiguityCues.includes('urgent/ASAP')
-            ? 'Timeline & Deadlines'
-            : ambiguityCues.includes('affordable')
-              ? 'Budget & Acceptance'
-              : 'Visual Design',
-          cueTags: ambiguityCues,
-          needsHumanReview: true,
-        });
-      }
-    }
-
-    // 5. Detect vague relative deadlines like "before Diwali", "before festival", "next month"
-    const vagueDateMatch = clause.match(
-      /\b(before\s+(?:the\s+)?(?:festival|diwali|christmas|new\s+year|summer|launch|season)\w*|in\s+a\s+few\s+(?:days|weeks)|sometime\s+next\s+month|let\s+us\s+know\s+when\s+you\s+can\s+launch)\b/i
-    );
-    if (vagueDateMatch) {
-      const verification = verifySourceQuote(originalRequest, vagueDateMatch[0]);
-      if (verification.matchType !== 'unverified' && verification.matchedText) {
-        const key = `date:${verification.matchedText.toLowerCase()}`;
+      // 2. Detect optional / conditional clauses -> ALWAYS Unclear, never Confirmed
+      if (optionalCues.length > 0) {
+        const key = `opt:${clause.toLowerCase()}`;
         if (!seenUnclearKeys.has(key)) {
           seenUnclearKeys.add(key);
-          if (verification.matchType === 'exact') gate2ExactMatches++;
-          else gate2NormalizedMatches++;
-
+          gate2ExactMatches++;
           unclearRequirements.push({
             id: `U${uSeq++}`,
-            title: `Unspecified launch timeline ("${verification.matchedText}")`,
-            supportingQuote: verification.matchedText,
-            quoteVerification: verification,
-            explanation: 'References a relative or open-ended launch window rather than an exact calendar target date.',
-            suggestedQuestion: `What exact calendar date do you mean by "${verification.matchedText}"?`,
-            category: 'Timeline & Deadlines',
-            cueTags: ['Vague deadline'],
+            title: `Optional or conditional scope (${optionalCues.join(', ')})`,
+            supportingQuote: clause,
+            quoteVerification: {
+              matchType: 'exact',
+              originalQuote: clause,
+              matchedText: clause,
+              startOffset: clauseAbsStart,
+              endOffset: clauseAbsEnd,
+            },
+            explanation: `Contains ${optionalCues.join('/')} wording, so this item cannot be treated as a firm commitment without explicit confirmation.`,
+            suggestedQuestion: `Should "${clause}" be included in version 1, or deferred as an optional phase?`,
+            category: 'Features & Functionality',
+            cueTags: optionalCues,
             needsHumanReview: true,
           });
         }
       }
-    }
-  }
 
-  // When page-level web deliverables are explicit, the umbrella website item is redundant.
-  const pageSpecificTitles = new Set([
-    'Homepage',
-    'Menu with item names and prices',
-    'Photo gallery',
-    'Opening hours and location details',
-    'Pickup ordering request form',
-    'Contact or intake page / form',
-  ]);
-  const pageSpecificCount = confirmedRequirements.filter((item) => pageSpecificTitles.has(item.title)).length;
-  if (pageSpecificCount >= 2) {
-    const websiteIndex = confirmedRequirements.findIndex((item) => item.title === 'Web application or website');
-    if (websiteIndex >= 0) {
-      const [websiteRequirement] = confirmedRequirements.splice(websiteIndex, 1);
-      gate2ExactMatches = Math.max(0, gate2ExactMatches - 1);
-      const umbrellaDeliverableIndex = rawDeliverables.findIndex(
-        (item) => item.name === 'Core website / web portal' || item.linkedRequirementIds.includes(websiteRequirement.id)
+      // 3. Detect concrete capabilities ONLY in non-optional positive clauses
+      if (optionalCues.length === 0) {
+        for (const pattern of CONCRETE_FEATURE_PATTERNS) {
+          const match = clause.match(pattern.regex);
+          if (!match || match.index === undefined) continue;
+
+          // Guard: double-check local window is not negated
+          const localWindowStart = Math.max(0, match.index - 28);
+          const localWindow = clause.slice(localWindowStart, match.index + match[0].length + 14);
+          if (detectNegationCue(localWindow)) {
+            continue;
+          }
+
+          if (seenConfirmedTitles.has(pattern.title.toLowerCase())) continue;
+
+          const snippet = extractVerbatimSnippet(clause, match.index, match[0].length);
+          const verification = verifySourceQuote(originalRequest, snippet);
+          if (verification.matchType === 'unverified' || !verification.matchedText) continue;
+
+          seenConfirmedTitles.add(pattern.title.toLowerCase());
+          if (verification.matchType === 'exact') gate2ExactMatches++;
+          else gate2NormalizedMatches++;
+
+          const reqId = `C${cSeq++}`;
+          confirmedRequirements.push({
+            id: reqId,
+            title: pattern.title,
+            description: `Explicitly referenced in the client request ("${verification.matchedText}"). Detailed scope and acceptance criteria should still be confirmed.`,
+            category: pattern.category,
+            supportingQuote: verification.matchedText,
+            quoteVerification: verification,
+            isExclusion: false,
+            semanticCheck: {
+              verdict: 'supports',
+              reason: 'Deterministic rule-based match verified verbatim in the original request.',
+            },
+            needsHumanReview: true,
+            reviewNote: 'Generated in Rule-Based Fallback mode; review carefully with the client.',
+          });
+
+          rawDeliverables.push({
+            id: `D${dSeq++}`,
+            name: pattern.deliverableName,
+            description: pattern.deliverableDescription,
+            status: 'confirmed',
+            linkedRequirementIds: [reqId],
+            supportingEvidence: verification.matchedText,
+            evidenceVerified: true,
+            checked: false,
+          });
+        }
+      }
+
+      // 4. Detect vague / subjective / ambiguous wording -> Unclear items with exact quotes
+      if (ambiguityCues.length > 0) {
+        const key = `amb:${ambiguityCues.join(',')}:${clause.toLowerCase()}`;
+        if (!seenUnclearKeys.has(key)) {
+          seenUnclearKeys.add(key);
+          gate2ExactMatches++;
+
+          const cueList = ambiguityCues.join(', ');
+          unclearRequirements.push({
+            id: `U${uSeq++}`,
+            title: `Subjective or unquantified wording (${cueList})`,
+            supportingQuote: clause,
+            quoteVerification: {
+              matchType: 'exact',
+              originalQuote: clause,
+              matchedText: clause,
+              startOffset: clauseAbsStart,
+              endOffset: clauseAbsEnd,
+            },
+            explanation: `The phrase includes subjective or unmeasured terms (${cueList}) that can be interpreted differently by client and developer.`,
+            suggestedQuestion: `What specific, measurable criteria or examples define "${cueList}" for this project?`,
+            category: ambiguityCues.includes('urgent/ASAP')
+              ? 'Timeline & Deadlines'
+              : ambiguityCues.includes('affordable')
+                ? 'Budget & Acceptance'
+                : 'Visual Design',
+            cueTags: ambiguityCues,
+            needsHumanReview: true,
+          });
+        }
+      }
+
+      // 5. Detect vague relative deadlines like "before Diwali", "before festival", "next month"
+      const vagueDateMatch = clause.match(
+        /\b(before\s+(?:the\s+)?(?:festival|diwali|christmas|new\s+year|summer|launch|season)\w*|in\s+a\s+few\s+(?:days|weeks)|sometime\s+next\s+month|let\s+us\s+know\s+when\s+you\s+can\s+launch)\b/i
       );
-      if (umbrellaDeliverableIndex >= 0) rawDeliverables.splice(umbrellaDeliverableIndex, 1);
+      if (vagueDateMatch) {
+        const verification = verifySourceQuote(originalRequest, vagueDateMatch[0]);
+        if (verification.matchType !== 'unverified' && verification.matchedText) {
+          const key = `date:${verification.matchedText.toLowerCase()}`;
+          if (!seenUnclearKeys.has(key)) {
+            seenUnclearKeys.add(key);
+            if (verification.matchType === 'exact') gate2ExactMatches++;
+            else gate2NormalizedMatches++;
+
+            unclearRequirements.push({
+              id: `U${uSeq++}`,
+              title: `Unspecified launch timeline ("${verification.matchedText}")`,
+              supportingQuote: verification.matchedText,
+              quoteVerification: verification,
+              explanation: 'References a relative or open-ended launch window rather than an exact calendar target date.',
+              suggestedQuestion: `What exact calendar date do you mean by "${verification.matchedText}"?`,
+              category: 'Timeline & Deadlines',
+              cueTags: ['Vague deadline'],
+              needsHumanReview: true,
+            });
+          }
+        }
+      }
     }
   }
 
@@ -649,7 +631,26 @@ export function analyzeRequestRuleBased(
     }
   );
 
-  const deliverables = reconcileDeliverables(confirmedRequirements, rawDeliverables);
+  const risks = validateAndEnrichRisks({
+    originalRequest,
+    confirmedRequirements,
+    unclearRequirements,
+    missingInformation,
+  });
+  const exclusions = confirmedRequirements.filter((c) => c.isExclusion);
+  const mergedQuestions = mergeRiskQuestionsIntoClientQuestions(
+    clientQuestions,
+    risks,
+    [],
+    exclusions
+  );
+  const deliverables = reconcileDeliverables(
+    confirmedRequirements,
+    rawDeliverables,
+    unclearRequirements,
+    risks
+  );
+
   const projectTitle = inferProjectTitle(originalRequest, confirmedRequirements);
   const readinessScore = calculateReadinessScore(
     confirmedRequirements.length,
@@ -657,13 +658,19 @@ export function analyzeRequestRuleBased(
     missingInformation.length
   );
 
-  const exclusions = confirmedRequirements.filter((c) => c.isExclusion);
+  const rawConstraints = [
+    ...exclusions.map(
+      (e) =>
+        `${e.constraintKind === 'constraint' ? 'Constraint' : 'Out of scope (Excluded)'}: ${e.supportingQuote}`
+    ),
+    ...missingReferenceNotes.map(
+      (note) =>
+        `Reference note: Client does not currently have example/reference websites ("${note}").`
+    ),
+  ];
   const constraints =
-    exclusions.length > 0
-      ? exclusions.map(
-          (e) =>
-            `${e.constraintKind === 'constraint' ? 'Constraint' : 'Out of scope (Excluded)'}: ${e.supportingQuote}`
-        )
+    rawConstraints.length > 0
+      ? rawConstraints
       : ['No explicit quantitative constraints detected by rule-based scan (Pending confirmation).'];
 
   const objectives =
@@ -687,7 +694,7 @@ export function analyzeRequestRuleBased(
     modelCallsUsed: 0,
   };
 
-  return {
+  return validateCrossReferencesAndConsistency({
     projectTitle,
     projectOverview:
       'Generated using BriefReady deterministic rule-based fallback analysis because live Gemini AI was unavailable. Every quoted phrase below is verified verbatim from the submitted request; retry with Gemini AI once available for deeper semantic extraction.',
@@ -696,7 +703,7 @@ export function analyzeRequestRuleBased(
     confirmedRequirements,
     unclearRequirements,
     missingInformation,
-    clientQuestions,
+    clientQuestions: mergedQuestions,
     deliverables,
     constraints,
     pendingDecisions: missingInformation.map((m) => `${m.title} — not specified in original request`),
@@ -706,6 +713,8 @@ export function analyzeRequestRuleBased(
       'Send the prioritized High-priority clarification questions to the client before estimating cost or timeline.',
       'Confirm exclusions, acceptance criteria, and content ownership in writing before starting development.',
     ],
+    risks,
+    riskAssessmentMode: 'rule-based-limited',
     analysisMode: 'rule-based-fallback',
     fallbackLabel: RULE_BASED_FALLBACK_LABEL,
     fallbackReason,
@@ -714,5 +723,5 @@ export function analyzeRequestRuleBased(
     analyzedAt: new Date().toISOString(),
     validationWarnings,
     trustGateSummary,
-  };
+  });
 }

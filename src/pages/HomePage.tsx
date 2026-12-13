@@ -98,9 +98,9 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-slate-500 dark:text-slate-400">
                 <span>No sign-up required</span>
                 <span aria-hidden="true">·</span>
-                <span>Server-verified source quotes</span>
+                <span>Server-verified quotes &amp; risk detection</span>
                 <span aria-hidden="true">·</span>
-                <span>Editable draft briefs</span>
+                <span>Interactive clarification &amp; A4 PDF export</span>
               </div>
             </div>
 
@@ -222,14 +222,14 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
             },
             {
               step: '02',
-              title: 'Analyze requirements using AI',
-              desc: 'When Gemini is available, server-side analysis separates Confirmed, Unclear, and Missing items and validates quotes through four trust gates. If unavailable, BriefReady clearly labels its rule-based fallback.',
+              title: 'Verify requirements and detect scope risks',
+              desc: 'Server-side Gemini analysis separates Confirmed, Unclear, and Missing items, validates quotes through four trust gates, and flags contradictions or scope risks.',
               Icon: ShieldCheck,
             },
             {
               step: '03',
-              title: 'Review, edit and copy your project brief',
-              desc: 'Inspect verified source quotes, edit the brief or questions in place, and copy clean Markdown straight to your client.',
+              title: 'Clarify interactively and export your PDF brief',
+              desc: 'Record client replies in the Clarification Workspace to regenerate an updated brief, edit wording in place, and copy Markdown or download a structured A4 PDF.',
               Icon: ClipboardCheck,
             },
           ].map(({ step, title, desc, Icon }) => (
@@ -319,16 +319,16 @@ export function HomePage({ onNavigate, onTryExample }: HomePageProps) {
                   body: 'Every Confirmed item is checked against the original text on the server. Unverified quotes are flagged and never marked Confirmed.',
                 },
                 {
-                  title: 'Honest separation of uncertainty',
-                  body: 'Vague adjectives, optional ideas, and conditional phrases remain separate from firm commitments.',
+                  title: 'Interactive clarification & before/after tracking',
+                  body: 'Answer client questions directly in the workspace, regenerate requirements with source provenance, and compare readiness progress round by round.',
                 },
                 {
-                  title: 'Action-ready follow-up',
-                  body: 'Generates prioritized client questions and a confirmed-vs-proposed deliverables checklist you can edit and copy immediately.',
+                  title: 'Scope-risk & contradiction detection',
+                  body: 'Flags conflicting statements with paired quotes, unrealistic budget/timeline combinations, dependency gaps, and privacy risks without inventing evidence.',
                 },
                 {
-                  title: 'Human stays in control',
-                  body: 'Every output is clearly marked as an AI draft. Edit wording, reclassify items, or restore the original draft at any time.',
+                  title: 'Editable brief & A4 PDF export',
+                  body: 'Review and edit the final brief in place, copy clean Markdown, or download a multi-page A4 PDF that preserves your latest manual edits.',
                 },
               ].map((benefit) => (
                 <div

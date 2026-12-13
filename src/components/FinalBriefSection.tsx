@@ -2,22 +2,27 @@ import { useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   Edit3,
   Eye,
+  FileText,
+  Loader2,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import type { BriefAnalysis } from '../shared/types';
+import type { BriefAnalysis, ClarificationRoundSnapshot } from '../shared/types';
 import {
   formatBriefToMarkdown,
   formatDeliverablesToText,
   formatQuestionsToText,
 } from '../shared/verification';
 import { copyToClipboard } from '../utils/clipboard';
+import { downloadProjectBriefPdf } from '../utils/pdfExport';
 
 interface FinalBriefSectionProps {
   analysis: BriefAnalysis;
   customBriefText: string | null;
+  clarificationHistory?: ClarificationRoundSnapshot[];
   onUpdateBriefText: (text: string | null) => void;
   onRestoreOriginalDraft: () => void;
   onResetAnalysis: () => void;
@@ -27,18 +32,39 @@ interface FinalBriefSectionProps {
 export function FinalBriefSection({
   analysis,
   customBriefText,
+  clarificationHistory = [],
   onUpdateBriefText,
   onRestoreOriginalDraft,
   onResetAnalysis,
   onToast,
 }: FinalBriefSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const generatedMarkdown = formatBriefToMarkdown(analysis);
   const effectiveBriefText = customBriefText ?? generatedMarkdown;
   const hasCustomTextEdits = customBriefText !== null && customBriefText !== generatedMarkdown;
+
+  const handleDownloadPdf = () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const result = downloadProjectBriefPdf({
+        analysis,
+        customBriefText,
+        clarificationHistory,
+      });
+      if (result.ok) {
+        onToast('success', `Downloaded ${result.filename}`);
+      } else {
+        onToast('error', result.error);
+      }
+    } finally {
+      setTimeout(() => setIsExportingPdf(false), 300);
+    }
+  };
 
   const handleCopy = async (key: string, text: string, label: string) => {
     const result = await copyToClipboard(text);
@@ -87,8 +113,8 @@ export function FinalBriefSection({
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {hasCustomTextEdits
-              ? 'Edited manually — Copy actions use your latest edited brief.'
-              : 'Structured 13-part draft generated from verified analysis.'}
+              ? 'Edited manually — Copy and PDF export include your latest edited brief.'
+              : 'Structured project brief generated from verified requirements, risks & deliverables.'}
           </p>
         </div>
 
@@ -114,7 +140,7 @@ export function FinalBriefSection({
           <button
             type="button"
             onClick={() => handleCopy('full', effectiveBriefText, 'Complete project brief')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D6660] dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#0F766E]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-teal-50 dark:border-[#14B8A6]/40 dark:bg-slate-800 dark:text-[#14B8A6] dark:hover:bg-teal-950/30"
           >
             {copiedKey === 'full' ? (
               <Check className="h-3.5 w-3.5" />
@@ -123,7 +149,37 @@ export function FinalBriefSection({
             )}
             Copy Complete Brief
           </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isExportingPdf}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D6660] disabled:opacity-60 dark:bg-[#14B8A6] dark:text-[#0F172A] dark:hover:bg-[#2DD4BF]"
+          >
+            {isExportingPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            Download Project Brief PDF
+          </button>
         </div>
+      </div>
+
+      {/* Compact PDF Export Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5">
+          <FileText className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#14B8A6]" />
+          <span>
+            <strong className="font-semibold text-[#0F172A] dark:text-slate-200">
+              A4 Portrait PDF Export:
+            </strong>{' '}
+            Includes BriefReady header, original request, verified evidence, exclusions,{' '}
+            {analysis.risks?.length ?? 0} risk assessment item
+            {(analysis.risks?.length ?? 0) === 1 ? '' : 's'}, deliverables, client questions,
+            readiness score{hasCustomTextEdits ? ', and your latest manually edited brief' : ''}.
+          </span>
+        </span>
       </div>
 
       {/* Quick section copy & restore controls */}
@@ -251,9 +307,8 @@ export function FinalBriefSection({
             className="w-full rounded-lg border border-slate-300 bg-[#F8FAFC] p-4 font-mono text-xs leading-relaxed text-[#0F172A] focus:border-[#0F766E] focus:outline-none dark:border-slate-700 dark:bg-[#0B1120] dark:text-slate-100 dark:focus:border-[#14B8A6]"
           />
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Edits stay in memory during your current session and are immediately used by Copy
-            Complete Brief. Refreshing the page clears analysis results; only your input draft and
-            theme preference are stored in browser localStorage.
+            Edits are saved locally in your browser for session recovery and are immediately
+            included in both Copy Complete Brief and Download Project Brief PDF.
           </p>
         </div>
       ) : hasCustomTextEdits ? (
@@ -406,10 +461,36 @@ export function FinalBriefSection({
             )}
           </section>
 
+          {/* 7. Scope-Risk & Contradiction Assessment */}
+          <section className="space-y-2">
+            <h5 className="text-sm font-semibold text-[#0F172A] dark:text-white">
+              7. Scope-Risk &amp; Contradiction Assessment ({analysis.risks?.length ?? 0})
+            </h5>
+            {!analysis.risks || analysis.risks.length === 0 ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                No significant risks identified in the provided information.
+              </p>
+            ) : (
+              <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                {analysis.risks.map((risk) => (
+                  <li key={risk.id} className="border-b border-slate-100 pb-2 last:border-0 dark:border-slate-800">
+                    <span className="font-semibold text-[#0F172A] dark:text-white">
+                      {risk.id}. {risk.title}
+                    </span>{' '}
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      ({risk.severity} Severity · {risk.category} · {risk.status})
+                    </span>
+                    <p className="mt-0.5 text-slate-600 dark:text-slate-400">{risk.explanation}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           {/* 8. Deliverables */}
           <section className="space-y-2">
             <h5 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-              7. Deliverables Checklist ({analysis.deliverables.length})
+              8. Deliverables Checklist ({analysis.deliverables.length})
             </h5>
             <ul className="space-y-1 text-sm text-slate-700 dark:text-slate-300">
               {analysis.deliverables.map((d) => (

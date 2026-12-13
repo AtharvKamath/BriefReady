@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -7,6 +7,7 @@ import {
   ChevronUp,
   HelpCircle,
   Info,
+  MessageSquareText,
   Quote,
   RefreshCw,
   ShieldAlert,
@@ -14,26 +15,60 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  AnalysisComparisonSummary,
   BriefAnalysis,
+  ClarificationAnswer,
+  ClarificationAnswerStatus,
+  ClarificationRoundSnapshot,
   DeliverableStatus,
 } from '../shared/types';
+import { buildReadinessDependencyDistinctionNote } from '../shared/verification';
 import { ReadinessDonut } from './ReadinessDonut';
 import { OriginalRequestPanel, type ActiveHighlight } from './OriginalRequestPanel';
 import { QuestionsTab } from './QuestionsTab';
 import { DeliverablesTab } from './DeliverablesTab';
 import { FinalBriefSection } from './FinalBriefSection';
+import { RiskAssessmentTab } from './RiskAssessmentTab';
+import { ClarificationWorkspaceTab } from './ClarificationWorkspaceTab';
 
 export type ResultTabId =
   | 'overview'
   | 'confirmed'
   | 'unclear'
   | 'missing'
+  | 'risks'
+  | 'clarification'
   | 'questions'
   | 'deliverables'
   | 'brief';
 
 interface ResultsDashboardProps {
   analysis: BriefAnalysis;
+  originalAnalysis: BriefAnalysis | null;
+  viewingSnapshot: 'latest' | 'original';
+  onChangeViewingSnapshot: (view: 'latest' | 'original') => void;
+  clarificationAnswers: Record<string, ClarificationAnswer>;
+  clarificationHistory: ClarificationRoundSnapshot[];
+  comparison: AnalysisComparisonSummary | null;
+  isLoading?: boolean;
+  isRegenerating: boolean;
+  regenerationError: string | null;
+  hasManualBriefEdits: boolean;
+  onUpdateClarificationAnswer: (
+    questionId: string,
+    questionText: string,
+    relatedTopic: string,
+    status: ClarificationAnswerStatus,
+    answerText: string,
+    relatedRiskId?: string,
+    meta?: {
+      questionStableId?: string;
+      decisionKey?: string;
+      relatedRiskIds?: string[];
+      relatedRiskStableIds?: string[];
+    }
+  ) => void;
+  onRegenerateWithAnswers: () => void;
   isStale?: boolean;
   customBriefText: string | null;
   onUpdateBriefText: (text: string | null) => void;
@@ -52,6 +87,18 @@ interface ResultsDashboardProps {
 
 export function ResultsDashboard({
   analysis,
+  originalAnalysis,
+  viewingSnapshot,
+  onChangeViewingSnapshot,
+  clarificationAnswers,
+  clarificationHistory,
+  comparison,
+  isLoading = false,
+  isRegenerating,
+  regenerationError,
+  hasManualBriefEdits,
+  onUpdateClarificationAnswer,
+  onRegenerateWithAnswers,
   isStale = false,
   customBriefText,
   onUpdateBriefText,
@@ -71,6 +118,35 @@ export function ResultsDashboard({
   const [activeHighlight, setActiveHighlight] = useState<ActiveHighlight | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [showFormula, setShowFormula] = useState(false);
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
+
+  // Round 3 Fix for Evidence Highlight Carryover:
+  // Always clear obsolete evidence highlight whenever the request text, analysis run,
+  // snapshot view, stale state, or loading/regeneration state changes.
+  useEffect(() => {
+    setActiveHighlight(null);
+  }, [
+    analysis.analyzedAt,
+    analysis.originalRequest,
+    isStale,
+    viewingSnapshot,
+    isLoading,
+    isRegenerating,
+  ]);
+
+  // Safety guard: validate activeHighlight offsets for original_request, or quote for clarification_answer
+  const safeActiveHighlight =
+    activeHighlight === null
+      ? null
+      : activeHighlight.source === 'clarification_answer'
+        ? activeHighlight.quote.trim().length > 0
+          ? activeHighlight
+          : null
+        : activeHighlight.startOffset >= 0 &&
+            activeHighlight.endOffset > activeHighlight.startOffset &&
+            activeHighlight.endOffset <= analysis.originalRequest.length
+          ? activeHighlight
+          : null;
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -83,14 +159,92 @@ export function ResultsDashboard({
     endOffset: number | null,
     tone: 'confirmed' | 'unclear'
   ) => {
-    if (startOffset === null || endOffset === null) {
+    if (
+      startOffset === null ||
+      endOffset === null ||
+      startOffset < 0 ||
+      endOffset > analysis.originalRequest.length ||
+      endOffset <= startOffset
+    ) {
       onToast('info', 'This quote could not be matched verbatim in the original request.');
       return;
     }
-    setActiveHighlight({ itemId, label, startOffset, endOffset, tone });
+    setActiveHighlight({
+      source: 'original_request',
+      itemId,
+      label,
+      startOffset,
+      endOffset,
+      tone,
+    });
+  };
+
+  const handleClarificationQuoteClick = (
+    itemId: string,
+    label: string,
+    quote: string,
+    questionId: string | undefined,
+    tone: 'confirmed' | 'unclear',
+    answerId?: string,
+    questionStableId?: string
+  ) => {
+    const allKnownAnswers: ClarificationAnswer[] = [
+      ...(analysis.appliedClarificationAnswers ?? []),
+      ...clarificationHistory.flatMap((round) => round.answers),
+      ...Object.values(clarificationAnswers),
+    ];
+    const normQuote = quote.trim().toLowerCase();
+    const matchedAnswer =
+      (answerId
+        ? allKnownAnswers.find((a) => a.answerId === answerId && a.answerText.trim().length > 0)
+        : undefined) ??
+      (questionStableId
+        ? allKnownAnswers.find(
+            (a) => a.questionStableId === questionStableId && a.answerText.trim().length > 0
+          )
+        : undefined) ??
+      allKnownAnswers.find(
+        (a) => a.status === 'answered' && a.answerText.trim().toLowerCase() === normQuote
+      ) ??
+      (questionId
+        ? allKnownAnswers.find((a) => a.questionId === questionId && a.answerText.trim().length > 0)
+        : undefined);
+
+    setActiveHighlight({
+      source: 'clarification_answer',
+      itemId,
+      label,
+      questionId: matchedAnswer?.questionId ?? questionId,
+      questionText: matchedAnswer?.questionText,
+      answerText: matchedAnswer?.answerText || quote,
+      quote,
+      tone,
+    });
+  };
+
+  const handleJumpToClarification = (
+    riskId: string,
+    questionText: string,
+    riskStableId?: string
+  ) => {
+    const match =
+      (riskStableId
+        ? analysis.clientQuestions.find((q) => q.relatedRiskStableIds?.includes(riskStableId))
+        : undefined) ??
+      analysis.clientQuestions.find(
+        (q) => q.relatedRiskIds?.includes(riskId) || q.relatedRiskId === riskId
+      ) ??
+      analysis.clientQuestions.find(
+        (q) => q.question.trim().toLowerCase() === questionText.trim().toLowerCase()
+      );
+    setFocusedQuestionId(match?.id ?? null);
+    setActiveTab('clarification');
   };
 
   const { readinessScore, trustGateSummary } = analysis;
+  const risks = analysis.risks ?? [];
+  const openRisksCount = risks.filter((r) => r.status !== 'Resolved').length;
+  const readinessDependencyDistinctionNote = buildReadinessDependencyDistinctionNote(analysis);
 
   const scoreBarColor =
     readinessScore.statusBand === 'critical'
@@ -106,7 +260,9 @@ export function ResultsDashboard({
     { id: 'confirmed', label: 'Confirmed', count: analysis.confirmedRequirements.length },
     { id: 'unclear', label: 'Unclear', count: analysis.unclearRequirements.length },
     { id: 'missing', label: 'Missing', count: analysis.missingInformation.length },
-    { id: 'questions', label: 'Client Questions', count: analysis.clientQuestions.length },
+    { id: 'risks', label: 'Risk Assessment', count: risks.length },
+    { id: 'clarification', label: 'Clarification Workspace', count: analysis.clientQuestions.length },
+    { id: 'questions', label: 'Questions List', count: analysis.clientQuestions.length },
     { id: 'deliverables', label: 'Deliverables', count: analysis.deliverables.length },
     { id: 'brief', label: 'Final Brief' },
   ];
@@ -163,7 +319,7 @@ export function ResultsDashboard({
                 ? 'Rule-based draft: verify with the client.'
                 : 'AI draft: verify with the client.'}
             </strong>{' '}
-            Your request is processed to generate this draft. BriefReady does not send messages to clients or store analyses on its server. You remain the decision-maker.
+            Nothing is sent or saved to a server automatically. You remain the decision-maker.
           </p>
         </div>
         <span className="shrink-0 text-xs font-semibold text-amber-900 dark:text-amber-300">
@@ -248,15 +404,15 @@ export function ResultsDashboard({
 
         <button
           type="button"
-          onClick={() => setActiveTab('questions')}
-          className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-teal-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-teal-800"
+          onClick={() => setActiveTab('risks')}
+          className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-amber-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-800"
         >
-          <p className="flex items-center gap-1.5 text-xs font-medium text-[#0F766E] dark:text-[#14B8A6]">
-            <HelpCircle className="h-3.5 w-3.5" />
-            Questions
+          <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+            <ShieldAlert className="h-3.5 w-3.5" />
+            Scope Risks
           </p>
           <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#0F172A] dark:text-white">
-            {analysis.clientQuestions.length}
+            {openRisksCount}
           </p>
         </button>
 
@@ -295,6 +451,11 @@ export function ResultsDashboard({
             {readinessScore.score}% ({readinessScore.statusLabel})
           </p>
           <p className="mt-1.5 text-slate-500 dark:text-slate-400">{readinessScore.disclaimer}</p>
+          {readinessDependencyDistinctionNote && (
+            <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              {readinessDependencyDistinctionNote}
+            </p>
+          )}
         </div>
       )}
 
@@ -303,7 +464,7 @@ export function ResultsDashboard({
         <div className="min-w-0 lg:col-span-4">
           <OriginalRequestPanel
             originalRequest={analysis.originalRequest}
-            activeHighlight={activeHighlight}
+            activeHighlight={safeActiveHighlight}
             onClearHighlight={() => setActiveHighlight(null)}
           />
         </div>
@@ -313,7 +474,7 @@ export function ResultsDashboard({
           <div
             role="tablist"
             aria-label="Analysis views"
-            className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"
+            className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900 sm:flex-wrap sm:overflow-visible"
           >
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
@@ -324,7 +485,7 @@ export function ResultsDashboard({
                   type="button"
                   aria-selected={active}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-[#0F766E] text-white dark:bg-[#14B8A6] dark:text-[#0F172A]'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -386,6 +547,12 @@ export function ResultsDashboard({
                     Formula: <span className="font-mono">{readinessScore.formulaText}</span>.
                     Planning indicator only — not a guarantee of scope completeness or AI accuracy.
                   </p>
+                  {readinessDependencyDistinctionNote && (
+                    <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <p>{readinessDependencyDistinctionNote}</p>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -574,31 +741,99 @@ export function ResultsDashboard({
                           {item.description}
                         </p>
 
-                        {/* Clickable verified evidence quote */}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleQuoteClick(
-                              item.id,
-                              item.title,
-                              item.quoteVerification.startOffset,
-                              item.quoteVerification.endOffset,
-                              'confirmed'
-                            )
-                          }
-                          className="mt-3 flex w-full items-start gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
-                        >
-                          <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-medium text-emerald-950 dark:text-emerald-100">
-                              &ldquo;{item.supportingQuote}&rdquo;
+                        {/* Evidence quote with strict provenance (Original Request vs Clarification Answer) */}
+                        {(() => {
+                          const effectiveSource =
+                            item.evidenceSource ?? item.quoteVerification.source ?? 'original_request';
+                          const effectiveQId =
+                            item.evidenceQuestionId ?? item.quoteVerification.sourceQuestionId;
+                          return effectiveSource === 'clarification_answer' ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleClarificationQuoteClick(
+                                  item.id,
+                                  item.title,
+                                  item.supportingQuote,
+                                  effectiveQId,
+                                  'confirmed',
+                                  item.evidenceAnswerId
+                                )
+                              }
+                              className="mt-3 flex w-full items-start gap-2 rounded-lg border border-teal-200/80 bg-teal-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-teal-50 dark:border-teal-900/50 dark:bg-teal-950/20 dark:hover:bg-teal-950/40"
+                            >
+                              <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-medium text-teal-950 dark:text-teal-100">
+                                  &ldquo;{item.supportingQuote}&rdquo;
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-[#0F766E] dark:text-[#14B8A6]">
+                                  From Clarification Answer
+                                  {effectiveQId ? ` (${effectiveQId})` : ''} · Verified verbatim (
+                                  {item.quoteVerification.matchType} match) · Click to inspect
+                                  clarification evidence
+                                </p>
+                              </div>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleQuoteClick(
+                                  item.id,
+                                  item.title,
+                                  item.quoteVerification.startOffset,
+                                  item.quoteVerification.endOffset,
+                                  'confirmed'
+                                )
+                              }
+                              className="mt-3 flex w-full items-start gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
+                            >
+                              <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-medium text-emerald-950 dark:text-emerald-100">
+                                  &ldquo;{item.supportingQuote}&rdquo;
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+                                  From Original Client Request ({item.quoteVerification.matchType}{' '}
+                                  match) · Click to highlight in original text
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })()}
+
+                        {/* Historical conflicting statements preserved when a contradiction was resolved */}
+                        {item.historicalEvidence && item.historicalEvidence.length > 0 && (
+                          <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-800/40">
+                            <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              Original conflicting statements preserved for traceability:
                             </p>
-                            <p className="mt-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
-                              Evidence verified ({item.quoteVerification.matchType} match) · Click to
-                              highlight in original text
-                            </p>
+                            {item.historicalEvidence.map((ev, evIdx) => {
+                              const clickable = ev.startOffset !== null && ev.endOffset !== null;
+                              return (
+                                <button
+                                  key={`${item.id}-hist-${evIdx}`}
+                                  type="button"
+                                  disabled={!clickable}
+                                  onClick={() =>
+                                    handleQuoteClick(
+                                      item.id,
+                                      `${item.title} (Original conflict)`,
+                                      ev.startOffset,
+                                      ev.endOffset,
+                                      'unclear'
+                                    )
+                                  }
+                                  className="flex w-full items-start gap-1.5 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-default dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                                >
+                                  <Quote className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                                  <span>&ldquo;{ev.quote}&rdquo;</span>
+                                </button>
+                              );
+                            })}
                           </div>
-                        </button>
+                        )}
 
                         {/* Expandable verification details */}
                         <div className="mt-3">
@@ -617,11 +852,16 @@ export function ResultsDashboard({
                           </button>
 
                           {isExpanded && (
-                            <div className="mt-2 rounded-lg bg-[#F8FAFC] p-3 text-xs text-slate-600 dark:bg-[#0B1120] dark:text-slate-300">
+                            <div className="mt-2 space-y-1 rounded-lg bg-[#F8FAFC] p-3 text-xs text-slate-600 dark:bg-[#0B1120] dark:text-slate-300">
                               <p>
                                 <strong>Gate 4 Semantic Review:</strong> {item.semanticCheck.verdict}{' '}
                                 — {item.semanticCheck.reason}
                               </p>
+                              {item.stableId && (
+                                <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                  Stable ID: {item.stableId}
+                                </p>
+                              )}
                               {item.reviewNote && (
                                 <p className="mt-1 text-amber-700 dark:text-amber-400">
                                   Note: {item.reviewNote}
@@ -717,43 +957,82 @@ export function ResultsDashboard({
                           {item.title}
                         </h4>
 
-                        {verified ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleQuoteClick(
-                                item.id,
-                                item.title,
-                                item.quoteVerification.startOffset,
-                                item.quoteVerification.endOffset,
-                                'unclear'
-                              )
-                            }
-                            className="mt-3 flex w-full items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40"
-                          >
-                            <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-medium text-amber-950 dark:text-amber-100">
-                                &ldquo;{item.supportingQuote}&rdquo;
+                        {(() => {
+                          const effectiveSource =
+                            item.evidenceSource ?? item.quoteVerification.source ?? 'original_request';
+                          const effectiveQId =
+                            item.evidenceQuestionId ?? item.quoteVerification.sourceQuestionId;
+                          if (verified && effectiveSource === 'clarification_answer') {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleClarificationQuoteClick(
+                                    item.id,
+                                    item.title,
+                                    item.supportingQuote,
+                                    effectiveQId,
+                                    'unclear',
+                                    item.evidenceAnswerId
+                                  )
+                                }
+                                className="mt-3 flex w-full items-start gap-2 rounded-lg border border-teal-200/80 bg-teal-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-teal-50 dark:border-teal-900/50 dark:bg-teal-950/20 dark:hover:bg-teal-950/40"
+                              >
+                                <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E] dark:text-[#14B8A6]" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-medium text-teal-950 dark:text-teal-100">
+                                    &ldquo;{item.supportingQuote}&rdquo;
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-[#0F766E] dark:text-[#14B8A6]">
+                                    From Clarification Answer
+                                    {effectiveQId ? ` (${effectiveQId})` : ''} · Needs further
+                                    decision · Click to inspect clarification evidence
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          }
+                          if (verified) {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleQuoteClick(
+                                    item.id,
+                                    item.title,
+                                    item.quoteVerification.startOffset,
+                                    item.quoteVerification.endOffset,
+                                    'unclear'
+                                  )
+                                }
+                                className="mt-3 flex w-full items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 text-left transition-colors hover:bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40"
+                              >
+                                <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-medium text-amber-950 dark:text-amber-100">
+                                    &ldquo;{item.supportingQuote}&rdquo;
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+                                    From Original Client Request ({item.quoteVerification.matchType}) ·
+                                    Click to highlight in original text
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          }
+                          return (
+                            <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50/60 px-3.5 py-2.5 text-xs text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+                              <p className="font-semibold">
+                                Unsupported quote — requires human review
                               </p>
-                              <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">
-                                Verified quote ({item.quoteVerification.matchType}) · Click to
-                                highlight in original text
+                              <p className="mt-0.5">
+                                The cited phrase (&ldquo;{item.supportingQuote}&rdquo;) was not found
+                                verbatim in the original request or clarification answers, so it is
+                                not shown as verified evidence.
                               </p>
                             </div>
-                          </button>
-                        ) : (
-                          <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50/60 px-3.5 py-2.5 text-xs text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
-                            <p className="font-semibold">
-                              Unsupported quote — requires human review
-                            </p>
-                            <p className="mt-0.5">
-                              The cited phrase (&ldquo;{item.supportingQuote}&rdquo;) was not found
-                              verbatim in the original request, so it is not shown as verified
-                              evidence.
-                            </p>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         <div className="mt-3">
                           <button
@@ -893,6 +1172,37 @@ export function ResultsDashboard({
             </div>
           )}
 
+          {/* TAB: RISK ASSESSMENT (ROUND 3) */}
+          {activeTab === 'risks' && (
+            <RiskAssessmentTab
+              risks={risks}
+              riskAssessmentMode={analysis.riskAssessmentMode}
+              onQuoteClick={handleQuoteClick}
+              onClarificationQuoteClick={handleClarificationQuoteClick}
+              onJumpToClarification={handleJumpToClarification}
+            />
+          )}
+
+          {/* TAB: CLARIFICATION WORKSPACE (ROUND 3) */}
+          {activeTab === 'clarification' && (
+            <ClarificationWorkspaceTab
+              analysis={analysis}
+              originalAnalysis={originalAnalysis}
+              viewingSnapshot={viewingSnapshot}
+              onChangeViewingSnapshot={onChangeViewingSnapshot}
+              answersMap={clarificationAnswers}
+              clarificationHistory={clarificationHistory}
+              comparison={comparison}
+              focusedQuestionId={focusedQuestionId}
+              isRegenerating={isRegenerating}
+              regenerationError={regenerationError}
+              hasManualBriefEdits={hasManualBriefEdits}
+              onUpdateAnswer={onUpdateClarificationAnswer}
+              onRegenerate={onRegenerateWithAnswers}
+              onResetProject={onResetAnalysis}
+            />
+          )}
+
           {/* TAB: CLIENT QUESTIONS */}
           {activeTab === 'questions' && (
             <QuestionsTab
@@ -921,6 +1231,7 @@ export function ResultsDashboard({
             <FinalBriefSection
               analysis={analysis}
               customBriefText={customBriefText}
+              clarificationHistory={clarificationHistory}
               onUpdateBriefText={onUpdateBriefText}
               onRestoreOriginalDraft={onRestoreOriginalDraft}
               onResetAnalysis={onResetAnalysis}
