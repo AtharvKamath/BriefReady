@@ -4,11 +4,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AnalyzeRequestSchema } from './src/shared/schema.ts';
+import { AnalyzeRequestSchema, ReanalyzeRequestSchema } from './src/shared/schema.ts';
 import {
   AnalysisServiceError,
   analyzeClientRequest,
   getAiConnectionStatus,
+  reanalyzeClientRequest,
 } from './server/geminiService.ts';
 import { createRateLimiter } from './server/rateLimiter.ts';
 import type { HealthResponse } from './src/shared/types.ts';
@@ -59,8 +60,8 @@ async function createServer() {
     next();
   });
 
-  // Strict JSON body size limit
-  app.use(express.json({ limit: '32kb' }));
+  // Strict JSON body size limit (192kb supports request + canonical prior state + structured clarification answers)
+  app.use(express.json({ limit: '192kb' }));
 
   // Malformed JSON handler
   app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
@@ -90,7 +91,7 @@ async function createServer() {
     const payload: HealthResponse = {
       status: 'ok',
       service: 'BriefReady API',
-      version: '2.0.0-round2',
+      version: '3.0.0-round3',
       aiConfigured: aiStatus.aiConfigured,
       connectionStatus: aiStatus.connectionStatus,
       connectionLabel: aiStatus.connectionLabel,
@@ -104,10 +105,10 @@ async function createServer() {
     res.json(payload);
   });
 
-  // Rate limiter for public AI endpoint: 20 analyses per 10 minutes per IP
+  // Rate limiter for public AI endpoints: 40 requests per 10 minutes per IP (supports multi-round clarification)
   const analyzeRateLimiter = createRateLimiter({
     windowMs: 10 * 60 * 1000,
-    maxRequests: 20,
+    maxRequests: 40,
   });
 
   app.post('/api/analyze', analyzeRateLimiter, async (req: Request, res: Response) => {
@@ -119,20 +120,23 @@ async function createServer() {
       selectedModel: string;
       analysisMode: string;
       responseStatus: number;
-      errorCategory: string | null;
+      failureCode: string | null;
     }) => {
       // Safe structured diagnostic log: NEVER log API keys, raw client text, or stack traces
-      console.info(
-        JSON.stringify({
-          event: 'briefready_analyze',
-          requestId,
-          selectedModel: fields.selectedModel,
-          analysisMode: fields.analysisMode,
-          responseStatus: fields.responseStatus,
-          durationMs: Date.now() - startedAt,
-          errorCategory: fields.errorCategory,
-        })
-      );
+      const entry: Record<string, unknown> = {
+        event: 'briefready_analyze',
+        requestId,
+        selectedModel: fields.selectedModel,
+        analysisMode: fields.analysisMode,
+        responseStatus: fields.responseStatus,
+        durationMs: Date.now() - startedAt,
+        outcome: fields.failureCode ?? 'ok',
+      };
+      if (fields.responseStatus >= 400) {
+        console.error(JSON.stringify(entry));
+      } else {
+        console.log(JSON.stringify(entry));
+      }
     };
 
     const parsed = AnalyzeRequestSchema.safeParse(req.body);
@@ -142,7 +146,7 @@ async function createServer() {
         selectedModel: 'none',
         analysisMode: 'rejected',
         responseStatus: 400,
-        errorCategory: 'VALIDATION_ERROR',
+        failureCode: 'VALIDATION_ERROR',
       });
       res.status(400).json({
         error: firstIssue,
@@ -165,9 +169,9 @@ async function createServer() {
       if (!res.headersSent) {
         logDiagnostic({
           selectedModel: 'none',
-          analysisMode: 'error',
+          analysisMode: 'timeout',
           responseStatus: 504,
-          errorCategory: 'AI_TIMEOUT',
+          failureCode: 'AI_TIMEOUT',
         });
         res.status(504).json({
           error: 'The server timed out while waiting for the AI analysis. Please retry.',
@@ -184,7 +188,7 @@ async function createServer() {
           selectedModel: analysis.modelUsed,
           analysisMode: analysis.analysisMode,
           responseStatus: 200,
-          errorCategory: analysis.analysisMode === 'rule-based-fallback' ? 'GEMINI_FALLBACK' : null,
+          failureCode: analysis.analysisMode === 'rule-based-fallback' ? 'GEMINI_FALLBACK' : null,
         });
         res.json(analysis);
       }
@@ -193,21 +197,144 @@ async function createServer() {
       if (err instanceof AnalysisServiceError) {
         logDiagnostic({
           selectedModel: 'none',
-          analysisMode: 'error',
+          analysisMode: 'failed',
           responseStatus: err.status,
-          errorCategory: err.payload.code,
+          failureCode: err.payload.code,
         });
         res.status(err.status).json(err.payload);
         return;
       }
       logDiagnostic({
         selectedModel: 'none',
-        analysisMode: 'error',
+        analysisMode: 'failed',
         responseStatus: 500,
-        errorCategory: 'INTERNAL_ERROR',
+        failureCode: 'INTERNAL_ERROR',
       });
       res.status(500).json({
         error: 'An unexpected server error occurred while analyzing your request. Please try again.',
+        code: 'INTERNAL_ERROR',
+        retryable: true,
+      });
+    } finally {
+      clearTimeout(failsafeTimer);
+      res.off('close', onClose);
+    }
+  });
+
+  app.post('/api/reanalyze', analyzeRateLimiter, async (req: Request, res: Response) => {
+    const requestId = crypto.randomUUID().slice(0, 8);
+    const startedAt = Date.now();
+    res.setHeader('X-Request-Id', requestId);
+
+    const logDiagnostic = (fields: {
+      selectedModel: string;
+      analysisMode: string;
+      responseStatus: number;
+      failureCode: string | null;
+      answeredCount?: number;
+      risksCount?: number;
+    }) => {
+      // Safe structured diagnostic log: NEVER log API keys, raw client text, or clarification answers
+      const entry: Record<string, unknown> = {
+        event: 'briefready_reanalyze',
+        requestId,
+        selectedModel: fields.selectedModel,
+        analysisMode: fields.analysisMode,
+        responseStatus: fields.responseStatus,
+        durationMs: Date.now() - startedAt,
+        answeredCount: fields.answeredCount ?? 0,
+        risksCount: fields.risksCount ?? 0,
+        outcome: fields.failureCode ?? 'ok',
+      };
+      if (fields.responseStatus >= 400) {
+        console.error(JSON.stringify(entry));
+      } else {
+        console.log(JSON.stringify(entry));
+      }
+    };
+
+    const parsed = ReanalyzeRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const firstIssue =
+        parsed.error.issues[0]?.message ??
+        'Invalid clarification submission. Please answer at least one question before updating.';
+      logDiagnostic({
+        selectedModel: 'none',
+        analysisMode: 'rejected',
+        responseStatus: 400,
+        failureCode: 'VALIDATION_ERROR',
+      });
+      res.status(400).json({
+        error: firstIssue,
+        code: 'INVALID_INPUT',
+        retryable: false,
+      });
+      return;
+    }
+
+    const requestAbort = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) {
+        requestAbort.abort();
+      }
+    };
+    res.on('close', onClose);
+
+    const failsafeTimer = setTimeout(() => {
+      requestAbort.abort();
+      if (!res.headersSent) {
+        logDiagnostic({
+          selectedModel: 'none',
+          analysisMode: 'timeout',
+          responseStatus: 504,
+          failureCode: 'AI_TIMEOUT',
+        });
+        res.status(504).json({
+          error:
+            'The server timed out while updating your project brief. Your answers are preserved — please retry.',
+          code: 'AI_TIMEOUT',
+          retryable: true,
+        });
+      }
+    }, ROUTE_FAILSAFE_TIMEOUT_MS);
+
+    try {
+      const answeredCount = parsed.data.answers.filter(
+        (a) => a.status === 'answered' && a.answerText.length > 0
+      ).length;
+      const analysis = await reanalyzeClientRequest(parsed.data, requestAbort.signal);
+      if (!res.headersSent) {
+        logDiagnostic({
+          selectedModel: analysis.modelUsed,
+          analysisMode: analysis.analysisMode,
+          responseStatus: 200,
+          answeredCount,
+          risksCount: analysis.risks?.length ?? 0,
+          failureCode: analysis.analysisMode === 'rule-based-fallback' ? 'GEMINI_FALLBACK' : null,
+        });
+        res.json(analysis);
+      }
+    } catch (err) {
+      if (res.headersSent) return;
+      if (err instanceof AnalysisServiceError) {
+        logDiagnostic({
+          selectedModel: 'none',
+          analysisMode: 'failed',
+          responseStatus: err.status,
+          failureCode: err.payload.code,
+        });
+        res.status(err.status).json(err.payload);
+        return;
+      }
+      logDiagnostic({
+        selectedModel: 'none',
+        analysisMode: 'failed',
+        responseStatus: 500,
+        failureCode: 'INTERNAL_ERROR',
+      });
+      res.status(500).json({
+        error:
+          'An unexpected server error occurred while updating the project brief. Your answers are preserved — please retry.',
         code: 'INTERNAL_ERROR',
         retryable: true,
       });
