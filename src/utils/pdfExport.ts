@@ -238,10 +238,14 @@ export function preparePdfExportModel(params: {
   const exclusionRows: Array<[string, string, string]> = explicitExclusions.map((e) => {
     const src = e.evidenceSource ?? e.quoteVerification.source ?? 'original_request';
     const qId = e.evidenceQuestionId ?? e.quoteVerification.sourceQuestionId;
+    const histBlock =
+      e.historicalEvidence && e.historicalEvidence.length > 0
+        ? `\nPrior conflict quotes: ${e.historicalEvidence.map((h) => `"${h.quote}"`).join(' vs ')}`
+        : '';
     return [
       `${e.id} (${e.constraintKind === 'constraint' ? 'Constraint' : 'Excluded'})`,
       sanitizePdfText(e.title),
-      sanitizePdfText(`[${formatSource(src, qId)}] "${e.supportingQuote}"`),
+      sanitizePdfText(`[${formatSource(src, qId)}] "${e.supportingQuote}"${histBlock}`),
     ];
   });
 
