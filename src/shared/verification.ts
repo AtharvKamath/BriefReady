@@ -39,7 +39,7 @@ const OPTIONAL_CONDITIONAL_PATTERNS: Array<{ label: string; regex: RegExp }> = [
 
 const NEGATION_PATTERNS: RegExp[] = [
   /\b(do not|don't|does not|doesn't)\s+(add|include|need|want|require|collect|store|build|create|support|show|use|enable|allow|track|implement|have|share|send)\b/i,
-  /\b(must not|mustn't|should not|shouldn't|never|cannot|can't)\s+(add|include|collect|store|share|track|build|use|require|allow|have|implement|send|show|support)\b/i,
+  /\b(must not|mustn't|should not|shouldn't|never|cannot|can't)\s+(add|include|collect|store|share|track|build|create|register|sign\s+up|log\s+in|use|require|need|want|enable|allow|have|implement|send|show|support|offer|provide)\b/i,
   /\b(must avoid|avoid\s+(?:adding|collecting|storing|including|tracking|using|building|sharing)|strictly\s+exclude|out\s+of\s+scope|not\s+required|not\s+needed|excluded?\b|without\s+\w+|skip\s+\w+)\b/i,
   /\bno\s+(need\s+for|online\s+payments?|delivery\s+tracking|tracking|login|accounts?|mobile\s+app|admin\s+panel|payments?|social\s+feed|blog|ads|notifications?|location|contacts?|personal\s+data|animations?|card\s+storage|card\s+details?)\b/i,
   /\bno\s+(?!longer\b|more\s+than\b|less\s+than\b|later\s+than\b|sooner\s+than\b|problem\b|worries\b|doubt\b)[a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*){0,3}\s+(?:feature|features|module|modules|system|page|pages|section|functionality|option|options|capability|support|integration|service|box|boxes|tier|tiers|plan|plans|subscription|subscriptions|program|programs|chat|forum|marketplace|portal|dashboard|tracker|booking|bookings|checkout|shipping|delivery|signup|app|apps|analytics|advertising|newsletter|review|reviews|rating|ratings|comments?)\b/i,
@@ -382,6 +382,10 @@ const CONTRADICTION_EXTRA_GENERIC_WORDS = new Set([
   'within', 'between', 'through', 'during', 'before', 'after', 'but', 'however',
   'whereas', 'although', 'though', 'while', 'yet', 'nor', 'than', 'then', 'there',
   'here', 'very', 'more', 'most', 'some', 'such', 'same', 'all', 'each', 'every',
+  'create', 'creating', 'created', 'make', 'making', 'allow', 'allowing', 'allowed',
+  'enable', 'enabling', 'enabled', 'disable', 'disabling', 'disabled', 'use', 'using',
+  'used', 'force', 'forcing', 'offer', 'offering', 'provide', 'providing', 'support',
+  'supporting',
 ]);
 
 const PRESERVE_TRAILING_S_WORDS = new Set([
@@ -450,8 +454,28 @@ export function extractNegatedContradictionSubjectTokens(clause: string): string
 }
 
 /**
+ * Tight, explicit feature-identity synonym groups for contradiction detection ONLY
+ * (never generic words like website/page/company/project). Ensures semantically identical
+ * user-facing auth/account conflicts (e.g. "customer login is mandatory" vs
+ * "customers must not create accounts") are caught while multi-token contexts such as
+ * "merchant account" or "email account" remain completely isolated because 2-token
+ * subjects still require ALL constituent tokens to align.
+ */
+const CONTRADICTION_SYNONYM_GROUPS: string[][] = [
+  ['login', 'signin', 'account', 'signup', 'registration'],
+];
+
+function getContradictionTokenEquivalents(stem: string): string[] {
+  for (const group of CONTRADICTION_SYNONYM_GROUPS) {
+    if (group.includes(stem)) return group;
+  }
+  return [stem];
+}
+
+/**
  * Strict semantic subject alignment for contradiction matching.
- * Uses exact normalized stems only (never 4-char prefix collisions like comp/cont/prod).
+ * Uses exact normalized stems (plus tight feature-identity synonym groups) —
+ * never 4-char prefix collisions like comp/cont/prod.
  */
 export function contradictionTokensAligned(
   subjectTokens: string[],
@@ -462,7 +486,8 @@ export function contradictionTokensAligned(
   const normSubject = Array.from(new Set(subjectTokens.map(normalizeContradictionStem)));
   let matches = 0;
   for (const tok of normSubject) {
-    if (candidateSet.has(tok)) {
+    const equivs = getContradictionTokenEquivalents(tok);
+    if (equivs.some((eq) => candidateSet.has(eq))) {
       matches++;
     }
   }
@@ -730,7 +755,7 @@ const EXPLICIT_SCOPE_EXCLUSION_GUARD_RE =
   /\b(not\s+(?:required|needed)|no\s+(?:[\w-]+\s+){0,3}(?:is|are)\s+(?:required|needed)|do\s+not\s+(?:add|include|build|need|want|store|save|require|use)|don'?t\s+(?:add|include|build|need|want|store|save|require|use)|must\s+not\s+(?:add|include|store|save)|exclude\s+from|omit\s+from|remove\s+from|without\s+(?:a\s+|an\s+|any\s+)?(?:payment\s*gateway|blog|mobile\s+app))\b/i;
 
 const UNRESOLVED_DECISION_CLAUSE_REGEX =
-  /\b((?:have\s+not|haven'?t|has\s+not|hasn'?t|did\s+not|didn'?t|not\s+yet|still\s+not)\s+(?:yet\s+)?(?:selected|chosen|picked|decided(?:\s+on)?|finalized|approved|verified|configured|set\s+up|purchased|registered|confirmed|agreed(?:\s+on)?|provisioned|acquired)|no\s+(?:[\w-]+\s+){0,3}(?:gateway|provider|processor|platform|host(?:ing)?|domain|vendor|stack|framework|tool|service|budget|date|timeline|account|identity\s+provider)\s+(?:has\s+been\s+|is\s+)?(?:selected|chosen|picked|decided|finalized|approved|verified|purchased|confirmed)|(?:is|are)\s+(?:still\s+)?(?:not\s+(?:yet\s+)?(?:selected|chosen|decided|finalized|approved|verified|active|ready|purchased|confirmed|available|owned)|undecided|unselected|pending(?:\s+(?:approval|verification|onboarding|review|selection|decision|confirmation|purchase))?|tbd|to\s+be\s+(?:decided|selected|chosen|confirmed|approved)|under\s+review|awaiting\s+(?:approval|verification|confirmation|onboarding))|(?:not\s+selected|not\s+chosen|not\s+decided|not\s+finalized|not\s+approved|not\s+verified|not\s+purchased)\s+(?:yet|at\s+this\s+stage|so\s+far)|(?:will\s+)?(?:decide|select|choose|finalize|confirm|approve|purchase)\s+(?:a\s+|an\s+|the\s+|this\s+|that\s+)?(?:[\w-]+\s+){0,4}(?:later|separately|after\s+\w+)|haven'?t\s+decided|have\s+not\s+decided|not\s+yet\s+decided)\b/i;
+  /\b((?:have\s+not|haven'?t|has\s+not|hasn'?t|did\s+not|didn'?t|not\s+yet|still\s+not)\s+(?:(?:yet|been)\s+){0,2}(?:selected|chosen|picked|decided(?:\s+on)?|finalized|approved|verified|configured|set\s+up|purchased|registered|confirmed|agreed(?:\s+on)?|provisioned|acquired)|no\s+(?:[\w-]+\s+){0,3}(?:gateway|provider|processor|platform|host(?:ing)?|domain|vendor|stack|framework|tool|service|budget|date|timeline|account|identity\s+provider)\s+(?:has\s+been\s+|is\s+)?(?:selected|chosen|picked|decided|finalized|approved|verified|purchased|confirmed)|(?:is|are)\s+(?:still\s+)?(?:not\s+(?:(?:yet|been)\s+){0,2}(?:selected|chosen|decided|finalized|approved|verified|active|ready|purchased|confirmed|available|owned)|undecided|unselected|pending(?:\s+(?:approval|verification|onboarding|review|selection|decision|confirmation|purchase))?|tbd|to\s+be\s+(?:decided|selected|chosen|confirmed|approved)|under\s+review|awaiting\s+(?:approval|verification|confirmation|onboarding))|(?:not\s+(?:been\s+)?selected|not\s+(?:been\s+)?chosen|not\s+(?:been\s+)?decided|not\s+(?:been\s+)?finalized|not\s+(?:been\s+)?approved|not\s+(?:been\s+)?verified|not\s+(?:been\s+)?purchased)(?:\s+(?:yet|at\s+this\s+stage|so\s+far))?|(?:will\s+)?(?:decide|select|choose|finalize|confirm|approve|purchase)\s+(?:a\s+|an\s+|the\s+|this\s+|that\s+)?(?:[\w-]+\s+){0,4}(?:later|separately|after\s+\w+)|haven'?t\s+decided|have\s+not\s+decided|not\s+yet\s+decided)\b/i;
 
 /**
  * Detects clauses that explicitly report an unresolved decision, unselected tool/provider/platform,
@@ -744,7 +769,7 @@ export function isUnresolvedDecisionClause(text: string): boolean {
   // Explicit scope exclusions like "No payment gateway is required" are NOT unresolved decisions
   if (
     EXPLICIT_SCOPE_EXCLUSION_GUARD_RE.test(trimmed) &&
-    !/\b(not\s+(?:yet\s+)?(?:selected|chosen|decided|approved|verified|purchased)|no\s+[\w\s-]{0,20}(?:selected|chosen|decided|approved)|pending\s+(?:approval|verification|onboarding))\b/i.test(
+    !/\b(not\s+(?:(?:yet|been)\s+){0,2}(?:selected|chosen|decided|approved|verified|purchased)|no\s+[\w\s-]{0,20}(?:selected|chosen|decided|approved)|pending\s+(?:approval|verification|onboarding))\b/i.test(
       trimmed
     )
   ) {
@@ -1020,9 +1045,44 @@ export function findContradictionSpansForTopic(
 }
 
 /**
+ * Determines the effective resolution stance of a clarification answer for a specific
+ * contradicted subject, supporting both single-polarity replies ("Exclude the blog")
+ * and mixed replies ("Customer login is not required; use guest checkout only.").
+ */
+export function resolveContradictionStanceForAnswer(
+  topicTokens: string[],
+  answerText: string
+): 'include' | 'exclude' | 'defer_phase2' | null {
+  const cleanTopic = topicTokens.flatMap((t) => extractContradictionSubjectTokens(t));
+  if (cleanTopic.length === 0) return null;
+  const stance = classifyClarificationDecisionStance(answerText);
+  if (stance === 'include' || stance === 'exclude' || stance === 'defer_phase2') {
+    return stance;
+  }
+  if (stance === 'mixed') {
+    const clauses = analyzeMixedStatementClauses(answerText);
+    const negMatchesTopic = clauses.negativeExclusionClauses.some((nc) => {
+      const negTokens = extractNegatedContradictionSubjectTokens(nc.text);
+      const allNegTokens = extractContradictionSubjectTokens(nc.text);
+      return (
+        contradictionTokensAligned(cleanTopic, negTokens) ||
+        contradictionTokensAligned(cleanTopic, allNegTokens)
+      );
+    });
+    if (negMatchesTopic) return 'exclude';
+
+    const posMatchesTopic = clauses.positiveClauses.some((pc) =>
+      contradictionTokensAligned(cleanTopic, extractContradictionSubjectTokens(pc.text))
+    );
+    if (posMatchesTopic) return 'include';
+  }
+  return null;
+}
+
+/**
  * Finds the latest decisive clarification answer that resolves a given topic contradiction.
- * Enforces strict subject alignment so resolving one contradiction (e.g. blog) NEVER
- * resolves an unrelated contradiction (e.g. live chat or newsletter).
+ * Enforces strict subject alignment so resolving one contradiction (e.g. blog or customer login)
+ * NEVER resolves an unrelated contradiction (e.g. newsletter or online payment).
  */
 export function findResolvingClarificationAnswer(
   topicTokens: string[],
@@ -1036,9 +1096,8 @@ export function findResolvingClarificationAnswer(
   // Iterate from latest to earliest so newer clarification rounds supersede earlier ones
   for (let i = submitted.length - 1; i >= 0; i--) {
     const ans = submitted[i];
-    const stance = classifyClarificationDecisionStance(ans.answerText);
-    if (stance === 'vague') continue;
-    if (stance !== 'include' && stance !== 'exclude' && stance !== 'defer_phase2') continue;
+    const effectiveStance = resolveContradictionStanceForAnswer(cleanTopic, ans.answerText);
+    if (!effectiveStance) continue;
 
     const ansSubjectTokens = extractContradictionSubjectTokens(ans.answerText);
     const qSubjectTokens = extractContradictionSubjectTokens(
@@ -1828,8 +1887,10 @@ export function runDeterministicGates(
       const resolvingAns = findResolvingClarificationAnswer(conflictTopics, submittedAnswers);
 
       if (resolvingAns) {
-        const stance = classifyClarificationDecisionStance(resolvingAns.answerText);
-        const isResolvedExclusion = stance === 'exclude' || stance === 'defer_phase2';
+        const effectiveStance =
+          resolveContradictionStanceForAnswer(conflictTopics, resolvingAns.answerText) ??
+          classifyClarificationDecisionStance(resolvingAns.answerText);
+        const isResolvedExclusion = effectiveStance === 'exclude' || effectiveStance === 'defer_phase2';
         const historicalEvidence: RiskEvidenceItem[] = [
           {
             quote: matchedOrigContradiction.positiveSpan.text,
@@ -2206,8 +2267,10 @@ export function runDeterministicGates(
                 c.evidenceQuestionId === resolvingAns.questionId)
           );
           if (!alreadyResolved) {
-            const stance = classifyClarificationDecisionStance(resolvingAns.answerText);
-            const isResolvedExclusion = stance === 'exclude' || stance === 'defer_phase2';
+            const effectiveStance =
+              resolveContradictionStanceForAnswer(conflictTopics, resolvingAns.answerText) ??
+              classifyClarificationDecisionStance(resolvingAns.answerText);
+            const isResolvedExclusion = effectiveStance === 'exclude' || effectiveStance === 'defer_phase2';
             const historicalEvidence: RiskEvidenceItem[] = [
               {
                 quote: matchedUnclearContradiction.positiveSpan.text,
@@ -2986,12 +3049,81 @@ function inferCategoryForClarification(text: string): string {
   return 'Features & Functionality';
 }
 
+const PROBLEM_FRAMED_TITLE_PREFIX_RE =
+  /^(?:undefined|unspecified|unselected|missing|pending|unclear|unconfirmed|unknown|ambiguous|unresolved|undecided|lack\s+of|absence\s+of|no\s+(?:defined|specified|confirmed|selected))\s+/i;
+
+const CANONICAL_CONFIRMED_DOMAIN_TITLES: Record<string, string> = {
+  budget: 'Project Budget',
+  timeline: 'Project Timeline',
+  payment_methods: 'Accepted Payment Methods',
+  payment_provider: 'Payment Gateway Selection',
+  ecommerce_platform: 'E-Commerce Platform Selection',
+  email_provider: 'Email Service Provider',
+  content_delivery: 'Client Content / Event Details Delivery Schedule',
+  target_audience: 'Target Audience',
+  hosting_platform: 'Hosting & Platform',
+  visual_design: 'Visual Design Direction',
+  identity_provider: 'Authentication & Identity Provider',
+  approval: 'Acceptance Criteria & Approval',
+  revisions: 'Revision Rounds & Change Control',
+};
+
+const SINGLE_VALUE_CONFIRMED_DOMAINS = new Set<string>([
+  'budget',
+  'timeline',
+  'target_audience',
+  'visual_design',
+  'payment_methods',
+  'payment_provider',
+  'ecommerce_platform',
+  'email_provider',
+  'approval',
+  'revisions',
+]);
+
+/**
+ * Ensures confirmed requirement titles never preserve stale problem/gap phrasing such as
+ * "Undefined Budget and Timeline", "Missing Budget", or "Unspecified Launch Date".
+ */
+export function sanitizeConfirmedRequirementTitle(
+  title: string,
+  supportingQuote: string,
+  isExclusion: boolean
+): string {
+  if (isExclusion) return title.trim();
+
+  const strippedCategory = title
+    .replace(/^(?:contradictory\s+requirements|scope\s+creep\s+risks|budget\s*&\s*scope\s+risks|timeline\s*&\s*scope\s+risks|dependency\s+risks|privacy\s*&\s*security\s+risks):\s*/i, '')
+    .replace(/^conflicting\s+requirement:\s*/i, '')
+    .replace(/^clarified(?:\s+exclusion)?:\s*/i, '')
+    .trim();
+
+  if (!PROBLEM_FRAMED_TITLE_PREFIX_RE.test(strippedCategory)) {
+    return strippedCategory || title.trim();
+  }
+
+  const strippedProblem = strippedCategory.replace(PROBLEM_FRAMED_TITLE_PREFIX_RE, '').trim();
+  const quoteDomains = classifyCanonicalRequirementDomains(supportingQuote);
+  if (quoteDomains.length === 1 && CANONICAL_CONFIRMED_DOMAIN_TITLES[quoteDomains[0]]) {
+    return CANONICAL_CONFIRMED_DOMAIN_TITLES[quoteDomains[0]];
+  }
+  const titleDomains = classifyCanonicalRequirementDomains(strippedProblem);
+  if (titleDomains.length === 1 && CANONICAL_CONFIRMED_DOMAIN_TITLES[titleDomains[0]]) {
+    return CANONICAL_CONFIRMED_DOMAIN_TITLES[titleDomains[0]];
+  }
+  if (strippedProblem.length > 0) {
+    return strippedProblem.charAt(0).toUpperCase() + strippedProblem.slice(1);
+  }
+  return 'Confirmed Requirement';
+}
+
 function cleanClarificationTitle(relatedTopic: string, isExclusion: boolean): string {
   const cleaned = relatedTopic
     .replace(/^(?:contradictory\s+requirements|scope\s+creep\s+risks|budget\s*&\s*scope\s+risks|timeline\s*&\s*scope\s+risks|dependency\s+risks|privacy\s*&\s*security\s+risks):\s*/i, '')
     .replace(/^conflicting\s+requirement:\s*/i, '')
     .replace(/^clarified(?:\s+exclusion)?:\s*/i, '')
     .replace(/^excluded:\s*/i, '')
+    .replace(PROBLEM_FRAMED_TITLE_PREFIX_RE, '')
     .trim();
   const base = cleaned.length > 0 ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Clarified requirement';
   return isExclusion ? `Excluded: ${base}` : base;
@@ -3046,7 +3178,7 @@ export function classifyCanonicalRequirementDomains(text: string): string[] {
       lower
     ) && !hasEcommercePlatform;
   const hasVisualDesign =
-    /\b(visual\s+design|design\s+direction|brand(?:ing)?\s+guidelines?|colou?r\s+palette|typography|look\s+and\s+feel|minimalist\s+style)\b/.test(
+    /\b(visual\s+design|design\s+(?:direction|style|aesthetic)|visual\s+style|brand(?:ing)?\s+guidelines?|colou?r\s+palette|typography|look\s+and\s+feel|(?:minimalist|modern|premium)\s+(?:style|design|aesthetic)|design\s+aesthetic)\b/.test(
       lower
     );
   const hasAuthentication =
@@ -3229,6 +3361,13 @@ const UNRESOLVED_DOMAIN_METADATA: Record<
     suggestedQuestion: 'What is the approved budget or budget range for Version 1?',
     priority: 'High',
   },
+  timeline: {
+    title: 'Project Timeline & Target Launch Date',
+    category: 'Timeline & Deadlines',
+    whyItMatters: 'A clear target launch date or delivery timeline is required to plan milestones and confirm scope feasibility.',
+    suggestedQuestion: 'What is the target launch date or expected delivery timeline for this project?',
+    priority: 'High',
+  },
 };
 
 function isDomainIncompatible(domainA: string | null, domainB: string | null): boolean {
@@ -3356,11 +3495,19 @@ export function incorporateClarificationAnswers(params: {
     const item = confirmed[i];
     if (item.evidenceSource !== 'clarification_answer') continue;
 
-    // Never allow an unresolved-decision clause (e.g. "We have not selected a payment gateway yet")
-    // to be confirmed as a resolved requirement!
-    if (isUnresolvedDecisionClause(item.supportingQuote)) {
+    // Never allow an unresolved-decision clause or vague statement (e.g. "We have not selected a
+    // payment gateway yet", "budget not defined") to be confirmed as a resolved requirement!
+    if (
+      isUnresolvedDecisionClause(item.supportingQuote) ||
+      isVagueOrUndecidedClarificationAnswer(item.supportingQuote)
+    ) {
       confirmed.splice(i, 1);
       continue;
+    }
+
+    // Sanitize stale problem-framed titles (e.g. "Undefined Budget and Timeline")
+    if (!item.isExclusion) {
+      item.title = sanitizeConfirmedRequirementTitle(item.title, item.supportingQuote, false);
     }
 
     const normQuote = item.supportingQuote.trim().toLowerCase();
@@ -3764,6 +3911,29 @@ export function incorporateClarificationAnswers(params: {
       const linkedIds: string[] = [];
       const linkedStableIds: string[] = [];
 
+      if (matchedContradictionPair) {
+        const mixedConflictStance = resolveContradictionStanceForAnswer(
+          matchedContradictionPair.topicTokens,
+          trimmedAns
+        );
+        if (mixedConflictStance) {
+          unclear = unclear.filter((u) => {
+            const uTitleSubj = extractContradictionSubjectTokens(u.title);
+            if (uTitleSubj.length > 0) {
+              return !contradictionTokensAligned(matchedContradictionPair.topicTokens, uTitleSubj);
+            }
+            const isConflictItem =
+              u.cueTags?.includes('Conflicting instructions') ||
+              /\b(conflict|contradict)/i.test(`${u.title} ${u.explanation}`);
+            if (isConflictItem) {
+              const uQuoteSubj = extractContradictionSubjectTokens(u.supportingQuote);
+              return !contradictionTokensAligned(matchedContradictionPair.topicTokens, uQuoteSubj);
+            }
+            return true;
+          });
+        }
+      }
+
       if (fallbackTopicTokens.length > 0 || ansConfirmedDomains.length > 0) {
         unclear = unclear.filter(
           (u) =>
@@ -3846,6 +4016,37 @@ export function incorporateClarificationAnswers(params: {
       for (const negClause of answerClauseAnalysis.negativeExclusionClauses) {
         const negText = negClause.text.trim();
         const negTokens = extractNegatedTopicTokens(negText);
+        const negMatchesContradiction =
+          matchedContradictionPair &&
+          (contradictionTokensAligned(
+            matchedContradictionPair.topicTokens,
+            extractNegatedContradictionSubjectTokens(negText)
+          ) ||
+            contradictionTokensAligned(
+              matchedContradictionPair.topicTokens,
+              extractContradictionSubjectTokens(negText)
+            ));
+        const mixedConflictHist: RiskEvidenceItem[] | undefined = negMatchesContradiction
+          ? [
+              {
+                quote: matchedContradictionPair.positiveSpan.text,
+                source: 'original_request',
+                sourceId: 'original_request',
+                matchType: 'exact',
+                startOffset: matchedContradictionPair.positiveSpan.startOffset,
+                endOffset: matchedContradictionPair.positiveSpan.endOffset,
+              },
+              {
+                quote: matchedContradictionPair.negativeSpan.text,
+                source: 'original_request',
+                sourceId: 'original_request',
+                matchType: 'exact',
+                startOffset: matchedContradictionPair.negativeSpan.startOffset,
+                endOffset: matchedContradictionPair.negativeSpan.endOffset,
+              },
+            ]
+          : undefined;
+
         const existingNeg = confirmed.find(
           (c) =>
             c.isExclusion &&
@@ -3857,6 +4058,9 @@ export function incorporateClarificationAnswers(params: {
           existingNeg.evidenceSource = 'clarification_answer';
           existingNeg.evidenceQuestionId = ans.questionId;
           existingNeg.evidenceAnswerId = ans.answerId;
+          if (mixedConflictHist && !existingNeg.historicalEvidence) {
+            existingNeg.historicalEvidence = mixedConflictHist;
+          }
           linkedIds.push(existingNeg.id);
           if (existingNeg.stableId) linkedStableIds.push(existingNeg.stableId);
         } else {
@@ -3884,6 +4088,7 @@ export function incorporateClarificationAnswers(params: {
             evidenceSource: 'clarification_answer',
             evidenceQuestionId: ans.questionId,
             evidenceAnswerId: ans.answerId,
+            historicalEvidence: mixedConflictHist,
             isExclusion: true,
             constraintKind: kind,
             semanticCheck: {
@@ -3989,17 +4194,45 @@ export function incorporateClarificationAnswers(params: {
           )
       );
 
-      missing = missing.filter(
-        (m) =>
-          !doesAnswerResolveGapItem(
-            `${m.title} ${m.suggestedQuestion}`,
+      const partiallyResolvedRemainingDomains: string[] = [];
+      missing = missing.filter((m) => {
+        const mText = `${m.title} ${m.suggestedQuestion}`;
+        if (
+          doesAnswerResolveGapItem(
+            mText,
             ans,
             ansConfirmedDomains,
             ansUnresolvedDomains,
             fallbackTopicTokens,
             CLARIFICATION_META_TOKEN_RE
           )
-      );
+        ) {
+          return false;
+        }
+        // If a compound missing item (e.g. "Undefined Budget and Timeline") was PARTIALLY resolved
+        // (e.g. budget confirmed, timeline still open), remove the stale compound item and track
+        // only the still-unresolved atomic domain(s).
+        const mDomains = classifyCanonicalRequirementDomains(mText);
+        if (mDomains.length >= 2) {
+          const confirmedSub = mDomains.filter((d) => ansConfirmedDomains.includes(d));
+          const remainingSub = mDomains.filter((d) => !ansConfirmedDomains.includes(d));
+          if (confirmedSub.length > 0 && remainingSub.length > 0) {
+            for (const rem of remainingSub) {
+              if (UNRESOLVED_DOMAIN_METADATA[rem]) {
+                partiallyResolvedRemainingDomains.push(rem);
+              }
+            }
+            return false;
+          }
+        }
+        return true;
+      });
+      if (partiallyResolvedRemainingDomains.length > 0) {
+        ensureUnresolvedDomainsTrackedInMissing(
+          Array.from(new Set(partiallyResolvedRemainingDomains)),
+          ans
+        );
+      }
     }
 
     // If the answer explicitly stated unresolved sub-decisions (e.g. unselected payment gateway,
@@ -4035,7 +4268,8 @@ export function incorporateClarificationAnswers(params: {
     );
 
     // Secondary match ONLY among clarification-derived items whose quote is verified inside this answer
-    // (never hijack an `original_request` item like QR-code Tickets via loose token overlap!)
+    // OR an existing confirmed item in the exact same single-value canonical domain (e.g. timeline/budget)
+    // so two answers/extractions for the same decision never create duplicate confirmed items!
     if (!matchedConfirmed && effectiveAnswerTokens.length > 0) {
       matchedConfirmed = confirmed.find((c) => {
         if (c.evidenceSource !== 'clarification_answer') return false;
@@ -4051,6 +4285,24 @@ export function incorporateClarificationAnswers(params: {
           c.isExclusion === isResolvedExclusion ||
           hasPositiveWithMissingRef ||
           hasPositiveWithUnresolvedDecision
+        );
+      });
+    }
+
+    if (
+      !matchedConfirmed &&
+      ansDomain &&
+      SINGLE_VALUE_CONFIRMED_DOMAINS.has(ansDomain) &&
+      !pairSpans
+    ) {
+      matchedConfirmed = confirmed.find((c) => {
+        if (c.isExclusion !== isResolvedExclusion) return false;
+        const cDomains = classifyCanonicalRequirementDomains(`${c.title} ${c.description} ${c.supportingQuote}`);
+        if (cDomains.length !== 1 || cDomains[0] !== ansDomain) return false;
+        return (
+          c.evidenceSource === 'clarification_answer' ||
+          isQuoteOwnedByAnswer(c.supportingQuote, trimmedAns) ||
+          isQuoteOwnedByAnswer(c.supportingQuote, effectiveAnswerQuote)
         );
       });
     }
@@ -4147,12 +4399,100 @@ export function incorporateClarificationAnswers(params: {
         linkedRiskStableIds: [],
         note: 'Confirmed client content delivery schedule recorded under Constraints and linked to the pending content dependency risk; actual content remains pending delivery.',
       });
+    } else if (ansConfirmedDomains.length >= 2 && !pairSpans && !isResolvedExclusion) {
+      // Compound multi-domain confirmation (e.g. "Budget is INR 40,000. Deadline is 30 days."):
+      // Split cleanly into separate atomic confirmed requirements per confirmed domain so a
+      // compound gap title like "Undefined Budget and Timeline" is never materialized as confirmed!
+      const posClauses =
+        answerClauseAnalysis.positiveClauses.length > 0
+          ? answerClauseAnalysis.positiveClauses.map((c) => c.text.trim())
+          : [effectiveAnswerQuote];
+      const linkedIds: string[] = [];
+      const linkedStableIds: string[] = [];
+
+      for (const dom of ansConfirmedDomains) {
+        const domainQuote =
+          posClauses.find((cl) => classifyCanonicalRequirementDomains(cl).includes(dom)) ??
+          effectiveAnswerQuote;
+        const existingDom = confirmed.find((c) => {
+          if (c.isExclusion) return false;
+          const cDomains = classifyCanonicalRequirementDomains(`${c.title} ${c.description} ${c.supportingQuote}`);
+          return cDomains.length === 1 && cDomains[0] === dom;
+        });
+
+        if (existingDom) {
+          existingDom.title = sanitizeConfirmedRequirementTitle(
+            existingDom.title,
+            domainQuote,
+            false
+          );
+          if (existingDom.evidenceSource === 'clarification_answer') {
+            existingDom.evidenceQuestionId = existingDom.evidenceQuestionId || ans.questionId;
+            existingDom.evidenceAnswerId = existingDom.evidenceAnswerId || ans.answerId;
+          }
+          linkedIds.push(existingDom.id);
+          if (existingDom.stableId) linkedStableIds.push(existingDom.stableId);
+        } else {
+          const newId = `C${confirmed.length + 1}`;
+          const domTitle =
+            CANONICAL_CONFIRMED_DOMAIN_TITLES[dom] ??
+            cleanClarificationTitle(dom.replace(/_/g, ' '), false);
+          const domCategory = inferCategoryForClarification(`${domTitle} ${domainQuote}`);
+          const createdDom: ConfirmedRequirement = {
+            id: newId,
+            title: domTitle,
+            description: `Confirmed via client clarification (${ans.questionId}): ${domainQuote}`,
+            category: domCategory,
+            supportingQuote: domainQuote,
+            quoteVerification: {
+              matchType: 'exact',
+              originalQuote: domainQuote,
+              matchedText: domainQuote,
+              startOffset: null,
+              endOffset: null,
+              source: 'clarification_answer',
+              sourceId: ans.answerId ?? ans.questionId,
+              sourceQuestionId: ans.questionId,
+            },
+            evidenceSource: 'clarification_answer',
+            evidenceQuestionId: ans.questionId,
+            evidenceAnswerId: ans.answerId,
+            isExclusion: false,
+            semanticCheck: {
+              verdict: 'supports',
+              reason: `Verified verbatim from submitted clarification answer (${ans.questionId}).`,
+            },
+            needsHumanReview: false,
+          };
+          confirmed.push(createdDom);
+          linkedIds.push(createdDom.id);
+        }
+      }
+
+      trace.push({
+        answerId: ans.answerId,
+        questionId: ans.questionId,
+        questionStableId: ans.questionStableId,
+        questionText: ans.questionText,
+        relatedTopic: ans.relatedTopic,
+        answerText: trimmedAns,
+        roundNumber: ans.roundNumber,
+        status: ans.status,
+        outcome: 'confirmed',
+        linkedRequirementIds: Array.from(new Set(linkedIds)),
+        linkedRequirementStableIds: Array.from(new Set(linkedStableIds)),
+        linkedRiskIds: [],
+        linkedRiskStableIds: [],
+        note: `Split compound clarification into atomic confirmed requirements (${linkedIds.join(', ')}).`,
+      });
     } else {
       // Gemini did not create a dedicated requirement for this concrete answer — incorporate it deterministically!
       const newId = `C${confirmed.length + 1}`;
       const isGenericTopic =
-        /^(contradictory\s+requirements?|dependency\s+risks?|scope\s+risks?|features?(?:\s*&\s*functionality)?|pages?\s*&\s*screens?|general|other|unclear|missing|risk|scope)$/i.test(
+        /^(contradictory\s+requirements?|dependency\s+risks?|scope\s+risks?|budget\s*&\s*scope\s+risks?|timeline\s*&\s*scope\s+risks?|features?(?:\s*&\s*functionality)?|pages?\s*&\s*screens?|general|other|unclear|missing|risk|scope)$/i.test(
           ans.relatedTopic.trim()
+        ) || PROBLEM_FRAMED_TITLE_PREFIX_RE.test(
+          ans.relatedTopic.replace(/^[^:]{3,40}:\s*/, '').trim()
         );
       const matchedContradictionDisplay = matchedContradictionPair
         ? matchedContradictionPair.topicLabel.charAt(0).toUpperCase() +
@@ -4161,34 +4501,21 @@ export function incorporateClarificationAnswers(params: {
       const effectiveTopicLabel =
         matchedContradictionDisplay
           ? matchedContradictionDisplay
-          : ansDomain === 'payment_methods'
-          ? 'Accepted Payment Methods'
-          : isGenericTopic && ansDomain
-            ? ansDomain === 'payment_provider'
-              ? 'Payment Gateway Selection'
-              : ansDomain === 'ecommerce_platform'
-                ? 'E-Commerce Platform Selection'
-                : ansDomain === 'email_provider'
-                  ? 'Email Service Provider'
-                  : ansDomain === 'content_delivery'
-                    ? 'Client Content / Event Details Delivery Schedule'
-                    : ansDomain === 'budget'
-                      ? 'Project Budget'
-                      : ansDomain === 'timeline'
-                        ? 'Project Timeline'
-                        : ansDomain === 'target_audience'
-                          ? 'Target Audience'
-                          : ansDomain === 'hosting_platform'
-                            ? 'Hosting & Platform'
-                            : ans.relatedTopic
+          : ansDomain && CANONICAL_CONFIRMED_DOMAIN_TITLES[ansDomain] && (isGenericTopic || ansDomain === 'payment_methods' || ansDomain === 'budget' || ansDomain === 'timeline')
+            ? CANONICAL_CONFIRMED_DOMAIN_TITLES[ansDomain]
             : isGenericTopic && fallbackTopicTokens.length > 0
               ? fallbackTopicTokens[0].charAt(0).toUpperCase() + fallbackTopicTokens[0].slice(1)
               : ans.relatedTopic;
-      const title = matchedContradictionDisplay
+      const rawTitle = matchedContradictionDisplay
         ? isResolvedExclusion
           ? `Excluded: ${matchedContradictionDisplay}`
           : matchedContradictionDisplay
         : cleanClarificationTitle(effectiveTopicLabel, isResolvedExclusion);
+      const title = sanitizeConfirmedRequirementTitle(
+        rawTitle,
+        effectiveAnswerQuote,
+        isResolvedExclusion
+      );
       const category = inferCategoryForClarification(`${ans.relatedTopic} ${ans.questionText} ${effectiveAnswerQuote}`);
       const constraintKind = isResolvedExclusion
         ? getConstraintKind(`${effectiveAnswerQuote} ${ans.relatedTopic}`)
@@ -4662,22 +4989,65 @@ export function reconcileWithAuthoritativePreviousRequirements(params: {
         continue;
       }
 
-      // If this was a compound missing requirement (e.g., "Payment Gateway and E-commerce Platform"),
-      // and every constituent domain is now either confirmed OR already tracked in narrowed missing/unclear items,
-      // do not re-add the stale compound item alongside the narrowed item.
+      // If this was a compound missing requirement (e.g., "Payment Gateway and E-commerce Platform"
+      // or "Undefined Budget and Timeline"):
+      // - If every constituent domain is now either confirmed OR already tracked in narrowed missing/unclear items,
+      //   do not re-add the stale compound item.
+      // - If SOME domains are confirmed and others remain unresolved, materialize ONLY the remaining
+      //   atomic missing domains instead of resurrecting the stale compound item!
       if (prevDomains.length >= 2) {
-        const allSubdomainsAccountedFor = prevDomains.every((d) => {
-          if (allConfirmedDomainsAcrossAnswers.has(d)) return true;
+        const remainingDomains = prevDomains.filter((d) => {
+          if (allConfirmedDomainsAcrossAnswers.has(d)) return false;
+          const inConfirmed = confirmed.some(
+            (c) =>
+              !c.isExclusion &&
+              classifyCanonicalRequirementDomains(`${c.title} ${c.description} ${c.supportingQuote}`).includes(d)
+          );
+          return !inConfirmed;
+        });
+        if (remainingDomains.length === 0) {
+          continue;
+        }
+        const remainingNotTracked = remainingDomains.filter((d) => {
           const inMissing = missing.some((m) =>
             classifyCanonicalRequirementDomains(`${m.title} ${m.suggestedQuestion}`).includes(d)
           );
           const inUnclear = unclear.some((u) =>
             classifyCanonicalRequirementDomains(`${u.title} ${u.supportingQuote} ${u.explanation}`).includes(d)
           );
-          return inMissing || inUnclear;
+          return !inMissing && !inUnclear;
         });
-        if (allSubdomainsAccountedFor) {
+        if (remainingNotTracked.length === 0) {
           continue;
+        }
+        if (remainingDomains.length < prevDomains.length) {
+          let materializedAny = false;
+          for (const remDom of remainingNotTracked) {
+            const meta = UNRESOLVED_DOMAIN_METADATA[remDom];
+            if (!meta) continue;
+            const newId = `M${missing.length + 1}`;
+            missing.push({
+              id: newId,
+              title: meta.title,
+              category: meta.category,
+              whyItMatters: meta.whyItMatters,
+              suggestedQuestion: meta.suggestedQuestion,
+              priority: meta.priority,
+            });
+            preservedQuestions.push({
+              id: 'Q_PRESERVED',
+              question: meta.suggestedQuestion,
+              priority: meta.priority,
+              relatedItemIds: [newId],
+              relatedTopic: meta.title,
+              whyItMatters: meta.whyItMatters,
+              sourceType: 'requirement',
+            });
+            materializedAny = true;
+          }
+          if (materializedAny) {
+            continue;
+          }
         }
       }
 
@@ -5317,8 +5687,9 @@ export function classifyQuestionDecisionKey(
   const isDetailFollowUp = DETAIL_FOLLOWUP_QUESTION_RE.test(qLower);
 
   // 1. Active contradiction scope decisions take highest priority (e.g. blog conflict)
-  if (!isDetailFollowUp) {
-    const scopeTopics = extractQuestionScopeTopics(`${q.relatedTopic} ${q.question}`);
+  // Never let an active contradiction topic hijack a direct overall budget amount/range question.
+  if (!isDetailFollowUp && !isDirectBudgetAsk) {
+    const scopeTopics = extractContradictionSubjectTokens(`${q.relatedTopic} ${q.question}`);
     const matchingActiveContradiction = scopeTopics.find((t) =>
       activeContradictionTopics.has(t)
     );
@@ -5329,7 +5700,7 @@ export function classifyQuestionDecisionKey(
 
   // 2. Distinct canonical planning decisions (kept strictly separate across areas)
   const hasContentDelivery =
-    /\b(event\s+details?|content|copy|photos?|images?|media\s+assets?|product\s+(?:details?|list|catalog)|descriptions?)\b.*\b(provid(?:e|ed|ing)|deliver(?:y|ed|ing)?|when|date|timeline|suppl(?:y|ied)|ready|share|send)\b|\b(when\s+will|by\s+when|delivery\s+date).*\b(event\s+details?|content|copy|photos?|images?|assets?)\b/i.test(
+    /\b(event\s+details?|content|copy|photos?|images?|media\s+assets?|visual\s+assets?|product\s+(?:details?|list|catalog)|descriptions?|spreadsheets?)\b.*\b(provid(?:e|ed|ing)|deliver(?:y|ed|ing)?|when|date|timeline|suppl(?:y|ied)|ready|share|send)\b|\b(when\b|by\s+when|delivery\s+date|anticipate|expect|provid(?:e|ed|ing)|deliver(?:y|ed|ing)?|suppl(?:y|ied)|share)\b.*\b(event\s+details?|event\s+content|content\s+assets?|copy|photos?|images?|media\s+assets?|visual\s+assets?|assets?|spreadsheets?)\b/i.test(
       combined
     );
   if (hasContentDelivery) {
@@ -5341,6 +5712,7 @@ export function classifyQuestionDecisionKey(
     (!isHostingQuestion &&
       /\b(budget|cost|price|pricing|spend|inr|usd|rupees?|₹|\$)\b/.test(combined));
   const hasTimeline = /\b(deadline|timeline|launch\s+date|target\s+launch|target\s+date|two\s+days|days?|weeks?|months?|asap|schedule|timeframe)\b/.test(combined);
+  if (hasBudget && hasTimeline) return 'decision:budget_timeline';
   if (hasBudget && !hasTimeline) return 'decision:budget';
   if (hasTimeline && !hasBudget) return 'decision:timeline';
 
@@ -5525,13 +5897,21 @@ export function deduplicateClientQuestions(
     Low: 2,
   };
 
-  // Collect topics from active Contradictory Requirements risks AND any contradiction-phrased questions
-  // so general requirement questions and risk contradiction questions for the same feature unify reliably.
+  // Collect concrete feature topics from active Contradictory Requirements risks AND any
+  // contradiction-phrased questions (never generic interrogatives like "what", "cannot", "customer").
+  const CONTRADICTION_TOPIC_NON_FEATURES = new Set([
+    'what', 'which', 'where', 'when', 'who', 'whom', 'how', 'why', 'since',
+    'customer', 'customers', 'user', 'users', 'client', 'clients',
+    'dependency', 'dependencies', 'conflict', 'conflicting', 'contradict', 'contradiction',
+    'risk', 'risks', 'process', 'preferred', 'method', 'approach', 'initial',
+  ]);
   const activeContradictionTopics = new Set<string>();
   for (const r of risks) {
     if (r.category === 'Contradictory Requirements' && r.status !== 'Resolved') {
-      for (const tok of extractQuestionScopeTopics(`${r.title} ${r.relatedRequirements.join(' ')}`)) {
-        activeContradictionTopics.add(tok);
+      for (const tok of extractContradictionSubjectTokens(`${r.title} ${r.relatedRequirements.join(' ')}`)) {
+        if (!CONTRADICTION_TOPIC_NON_FEATURES.has(tok)) {
+          activeContradictionTopics.add(tok);
+        }
       }
     }
   }
@@ -5541,8 +5921,10 @@ export function deduplicateClientQuestions(
         `${q.relatedTopic} ${q.question}`
       )
     ) {
-      for (const tok of extractQuestionScopeTopics(`${q.relatedTopic} ${q.question}`)) {
-        activeContradictionTopics.add(tok);
+      for (const tok of extractContradictionSubjectTokens(`${q.relatedTopic} ${q.question}`)) {
+        if (!CONTRADICTION_TOPIC_NON_FEATURES.has(tok)) {
+          activeContradictionTopics.add(tok);
+        }
       }
     }
   }
@@ -5554,13 +5936,69 @@ export function deduplicateClientQuestions(
       !isVagueOrUndecidedClarificationAnswer(a.answerText)
   );
 
-  // Filter out questions asking to include unambiguous exclusions OR already decisively answered
-  const activeQuestions = questions.filter((q) => {
+  // Determine which canonical domains have been decisively confirmed across ALL submitted answers
+  const confirmedDomainsAcrossDecisiveAnswers = new Set<string>();
+  for (const ans of decisiveAnswers) {
+    for (const d of extractConfirmedDomainsFromAnswer(ans)) {
+      confirmedDomainsAcrossDecisiveAnswers.add(d);
+    }
+    const fakeAnsQ: ClientQuestion = {
+      id: ans.questionId,
+      stableId: ans.questionStableId,
+      decisionKey: ans.decisionKey,
+      question: ans.questionText,
+      priority: 'Medium',
+      relatedItemIds: [],
+      relatedTopic: ans.relatedTopic,
+      whyItMatters: '',
+    };
+    const ansKey = classifyQuestionDecisionKey(fakeAnsQ, activeContradictionTopics);
+    const ansUnres = extractUnresolvedDecisionDomains(ans.answerText);
+    if (ansKey === 'decision:budget' && !ansUnres.includes('budget')) {
+      confirmedDomainsAcrossDecisiveAnswers.add('budget');
+    }
+    if (ansKey === 'decision:timeline' && !ansUnres.includes('timeline')) {
+      confirmedDomainsAcrossDecisiveAnswers.add('timeline');
+    }
+  }
+
+  // Filter out questions asking to include unambiguous exclusions OR already decisively answered,
+  // and narrow compound budget+timeline questions when only one half has been answered.
+  const activeQuestions: ClientQuestion[] = [];
+  for (const rawQ of questions) {
+    let q = rawQ;
     if (exclusions.some((excl) => questionAsksToIncludeExclusion(q.question, excl))) {
-      return false;
+      continue;
     }
 
-    const qKey = classifyQuestionDecisionKey(q, activeContradictionTopics);
+    let qKey = classifyQuestionDecisionKey(q, activeContradictionTopics);
+
+    // Handle compound budget + timeline questions cleanly across partial or complete answers
+    if (qKey === 'decision:budget_timeline') {
+      const budgetAnswered = confirmedDomainsAcrossDecisiveAnswers.has('budget');
+      const timelineAnswered = confirmedDomainsAcrossDecisiveAnswers.has('timeline');
+      if (budgetAnswered && timelineAnswered) {
+        continue;
+      }
+      if (budgetAnswered && !timelineAnswered) {
+        q = {
+          ...q,
+          question: 'What is the target launch date or expected delivery timeline for this project?',
+          relatedTopic: 'Timeline & Deadlines',
+          decisionKey: 'decision:timeline',
+        };
+        qKey = 'decision:timeline';
+      } else if (timelineAnswered && !budgetAnswered) {
+        q = {
+          ...q,
+          question: 'What is the overall project budget amount or range for this project?',
+          relatedTopic: 'Budget',
+          decisionKey: 'decision:budget',
+        };
+        qKey = 'decision:budget';
+      }
+    }
+
     const qSpec = extractSpecificDomainTokens(`${q.relatedTopic} ${q.question}`);
 
     const alreadyDecisivelyAnswered = decisiveAnswers.some((ans) => {
@@ -5576,6 +6014,7 @@ export function deduplicateClientQuestions(
       };
       const ansKey = classifyQuestionDecisionKey(fakeAnsQ, activeContradictionTopics);
       const ansUnresolved = extractUnresolvedDecisionDomains(ans.answerText);
+      const ansConfirmed = extractConfirmedDomainsFromAnswer(ans);
       // Never suppress a follow-up payment gateway question unless the answer actually specified a gateway/manual QR/exclusion
       if (
         qKey === 'decision:payment_provider' &&
@@ -5602,6 +6041,8 @@ export function deduplicateClientQuestions(
       ) {
         return false;
       }
+      if (qKey === 'decision:budget' && ansConfirmed.includes('budget')) return true;
+      if (qKey === 'decision:timeline' && ansConfirmed.includes('timeline')) return true;
       if (ans.questionStableId && q.stableId && ans.questionStableId === q.stableId) {
         return true;
       }
@@ -5637,14 +6078,103 @@ export function deduplicateClientQuestions(
       );
     });
 
-    return !alreadyDecisivelyAnswered;
-  });
+    if (!alreadyDecisivelyAnswered) {
+      activeQuestions.push(q);
+    }
+  }
+
+  // Eliminate redundant compound budget+timeline questions whenever atomic budget and/or
+  // timeline questions already exist: transfer the compound question's risk links & priority
+  // onto the atomic question(s) and narrow or drop the compound duplicate!
+  const hasAtomicBudgetQ = activeQuestions.some(
+    (q) => classifyQuestionDecisionKey(q, activeContradictionTopics) === 'decision:budget'
+  );
+  const hasAtomicTimelineQ = activeQuestions.some(
+    (q) => classifyQuestionDecisionKey(q, activeContradictionTopics) === 'decision:timeline'
+  );
+  const normalizedActiveQuestions: ClientQuestion[] = [];
+  const compoundRiskCarryForBudget: ClientQuestion[] = [];
+  const compoundRiskCarryForTimeline: ClientQuestion[] = [];
+
+  for (const q of activeQuestions) {
+    const qKey = classifyQuestionDecisionKey(q, activeContradictionTopics);
+    if (qKey === 'decision:budget_timeline' && (hasAtomicBudgetQ || hasAtomicTimelineQ)) {
+      if (hasAtomicBudgetQ && hasAtomicTimelineQ) {
+        compoundRiskCarryForBudget.push(q);
+        compoundRiskCarryForTimeline.push(q);
+        continue;
+      }
+      if (hasAtomicBudgetQ && !hasAtomicTimelineQ) {
+        compoundRiskCarryForBudget.push(q);
+        normalizedActiveQuestions.push({
+          ...q,
+          question: 'What is the target launch date or expected delivery timeline for this project?',
+          relatedTopic: 'Timeline & Deadlines',
+          decisionKey: 'decision:timeline',
+        });
+        continue;
+      }
+      if (hasAtomicTimelineQ && !hasAtomicBudgetQ) {
+        compoundRiskCarryForTimeline.push(q);
+        normalizedActiveQuestions.push({
+          ...q,
+          question: 'What is the overall project budget amount or range for this project?',
+          relatedTopic: 'Budget',
+          decisionKey: 'decision:budget',
+        });
+        continue;
+      }
+    }
+    normalizedActiveQuestions.push(q);
+  }
+
+  const attachCarriedRiskLinks = (target: ClientQuestion, carried: ClientQuestion[]): ClientQuestion => {
+    if (carried.length === 0) return target;
+    let bestPriority = target.priority;
+    const itemIds = new Set(target.relatedItemIds);
+    const reqStableIds = new Set(target.relatedRequirementStableIds ?? []);
+    const riskIds = new Set([
+      ...(target.relatedRiskIds ?? []),
+      ...(target.relatedRiskId ? [target.relatedRiskId] : []),
+    ]);
+    const riskStableIds = new Set(target.relatedRiskStableIds ?? []);
+    for (const c of carried) {
+      if (priorityRank[c.priority] < priorityRank[bestPriority]) {
+        bestPriority = c.priority;
+      }
+      for (const id of c.relatedItemIds) itemIds.add(id);
+      for (const sid of c.relatedRequirementStableIds ?? []) reqStableIds.add(sid);
+      for (const rid of [...(c.relatedRiskIds ?? []), ...(c.relatedRiskId ? [c.relatedRiskId] : [])]) {
+        riskIds.add(rid);
+      }
+      for (const rsid of c.relatedRiskStableIds ?? []) riskStableIds.add(rsid);
+    }
+    const riskIdArr = Array.from(riskIds);
+    const riskStableArr = Array.from(riskStableIds);
+    const reqStableArr = Array.from(reqStableIds);
+    return {
+      ...target,
+      priority: bestPriority,
+      sourceType: riskIdArr.length > 0 ? 'risk' : target.sourceType,
+      relatedItemIds: Array.from(itemIds),
+      relatedRequirementStableIds: reqStableArr.length > 0 ? reqStableArr : undefined,
+      relatedRiskId: target.relatedRiskId ?? riskIdArr[0],
+      relatedRiskIds: riskIdArr.length > 0 ? riskIdArr : undefined,
+      relatedRiskStableIds: riskStableArr.length > 0 ? riskStableArr : undefined,
+    };
+  };
 
   const merged: ClientQuestion[] = [];
   const keyToIndex = new Map<string, number>();
 
-  for (const q of activeQuestions) {
-    const decisionKey = classifyQuestionDecisionKey(q, activeContradictionTopics);
+  for (const rawActiveQ of normalizedActiveQuestions) {
+    const decisionKey = classifyQuestionDecisionKey(rawActiveQ, activeContradictionTopics);
+    const q =
+      decisionKey === 'decision:budget'
+        ? attachCarriedRiskLinks(rawActiveQ, compoundRiskCarryForBudget)
+        : decisionKey === 'decision:timeline'
+          ? attachCarriedRiskLinks(rawActiveQ, compoundRiskCarryForTimeline)
+          : rawActiveQ;
     let existingIdx: number | undefined = decisionKey ? keyToIndex.get(decisionKey) : undefined;
 
     if (existingIdx === undefined) {
@@ -5999,7 +6529,14 @@ export function validateCrossReferencesAndConsistency(
   const dedupedRawConfirmed: ConfirmedRequirement[] = [];
   const droppedConfirmedRemap = new Map<string, number>();
 
-  for (const item of analysis.confirmedRequirements) {
+  for (const rawItem of analysis.confirmedRequirements) {
+    const item: ConfirmedRequirement = rawItem.isExclusion
+      ? rawItem
+      : {
+          ...rawItem,
+          title: sanitizeConfirmedRequirementTitle(rawItem.title, rawItem.supportingQuote, false),
+        };
+
     if (isPrivacyConstraintReq(item)) {
       const itemNormQuote = normalizeExactConstraintQuote(item.supportingQuote);
       const itemTitleKey = normalizeReqTitleKey(item.title);
@@ -6028,6 +6565,81 @@ export function validateCrossReferencesAndConsistency(
         const exQuoteTargets = extractPrivacyTargetTokens(existing.supportingQuote);
         const exTargetSig = (exTitleTargets.length > 0 ? exTitleTargets : exQuoteTargets).join('|');
         return itemTargetSig.length >= 3 && itemTargetSig === exTargetSig;
+      });
+
+      if (dupIdx !== -1) {
+        droppedConfirmedRemap.set(item.id, dupIdx);
+        const existing = dedupedRawConfirmed[dupIdx];
+        const preferIncoming =
+          matchStrengthRank(item) > matchStrengthRank(existing) ||
+          (matchStrengthRank(item) === matchStrengthRank(existing) &&
+            item.supportingQuote.trim().length > existing.supportingQuote.trim().length);
+        if (preferIncoming) {
+          dedupedRawConfirmed[dupIdx] = {
+            ...item,
+            stableId: existing.stableId ?? item.stableId,
+            historicalEvidence: item.historicalEvidence ?? existing.historicalEvidence,
+          };
+        } else if (!existing.historicalEvidence && item.historicalEvidence) {
+          dedupedRawConfirmed[dupIdx] = {
+            ...existing,
+            historicalEvidence: item.historicalEvidence,
+          };
+        }
+        continue;
+      }
+    } else {
+      // Non-privacy confirmed deduplication: prevent duplicate single-value canonical items
+      // (e.g. "Project Timeline" + "Timeline & Deadlines", or duplicate "Accepted Payment Methods")
+      // and exact-title duplicates while NEVER merging distinct sibling features extracted from
+      // the same multi-feature sentence (e.g. "Company Website", "Product Catalogue", "Contact Page").
+      const itemTitleKey = normalizeReqTitleKey(item.title);
+      const itemNormQuote = normalizeExactConstraintQuote(item.supportingQuote);
+      // Classify canonical single-value domain ONLY from the requirement's title so a long
+      // multi-feature supportingQuote never bleeds sibling features into a single-value bucket!
+      const itemTitleDomains = classifyCanonicalRequirementDomains(item.title);
+      const itemSingleDomain = itemTitleDomains.length === 1 ? itemTitleDomains[0] : null;
+      const itemTitleTokens = extractContradictionSubjectTokens(item.title);
+
+      const dupIdx = dedupedRawConfirmed.findIndex((existing) => {
+        if (isPrivacyConstraintReq(existing)) return false;
+        if (Boolean(existing.isExclusion) !== Boolean(item.isExclusion)) return false;
+
+        const exTitleKey = normalizeReqTitleKey(existing.title);
+        if (itemTitleKey.length >= 4 && itemTitleKey === exTitleKey) return true;
+
+        const exTitleDomains = classifyCanonicalRequirementDomains(existing.title);
+        const exSingleDomain = exTitleDomains.length === 1 ? exTitleDomains[0] : null;
+
+        if (
+          itemSingleDomain &&
+          exSingleDomain &&
+          itemSingleDomain === exSingleDomain &&
+          SINGLE_VALUE_CONFIRMED_DOMAINS.has(itemSingleDomain)
+        ) {
+          return true;
+        }
+
+        // Only merge by identical quote when BOTH come from clarification answers AND their
+        // non-generic subject tokens clearly represent the same requirement (subset match).
+        const exNormQuote = normalizeExactConstraintQuote(existing.supportingQuote);
+        if (
+          item.evidenceSource === 'clarification_answer' &&
+          existing.evidenceSource === 'clarification_answer' &&
+          itemNormQuote.length >= 12 &&
+          itemNormQuote === exNormQuote
+        ) {
+          const exTitleTokens = extractContradictionSubjectTokens(existing.title);
+          if (
+            itemTitleTokens.length > 0 &&
+            exTitleTokens.length > 0 &&
+            tokenSetsOverlap(itemTitleTokens, exTitleTokens) >=
+              Math.min(itemTitleTokens.length, exTitleTokens.length)
+          ) {
+            return true;
+          }
+        }
+        return false;
       });
 
       if (dupIdx !== -1) {

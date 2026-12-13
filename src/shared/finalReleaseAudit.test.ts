@@ -1,0 +1,755 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  assembleBriefAnalysis,
+  calculateReadinessScore,
+  classifyQuestionDecisionKey,
+  deduplicateClientQuestions,
+  findAllContradictionPairs,
+  formatBriefToMarkdown,
+  incorporateClarificationAnswers,
+  reconcileWithAuthoritativePreviousRequirements,
+  runDeterministicGates,
+  runDeterministicSemanticGate,
+  sanitizeConfirmedRequirementTitle,
+  validateCrossReferencesAndConsistency,
+  type PreviousRequirementRef,
+} from './verification.ts';
+import {
+  detectDeterministicRisks,
+  ensureStableAnswerId,
+  findValidatedResolutionForRisk,
+  mergeRiskQuestionsIntoClientQuestions,
+  validateAndEnrichRisks,
+} from './riskDetection.ts';
+import { reanalyzeRequestRuleBased } from './clarification.ts';
+import { analyzeRequestRuleBased } from './ruleBasedFallback.ts';
+import { generateProjectBriefPdfBytes, preparePdfExportModel } from '../utils/pdfExport.ts';
+import {
+  analyzeClientRequest,
+  clearAiStatusCacheForTests,
+  reanalyzeClientRequest,
+} from '../../server/geminiService.ts';
+import type { BriefAnalysis, ClarificationAnswer, ClientQuestion } from './types.ts';
+import type { RawGeminiExtraction } from './schema.ts';
+
+const BAKERY_REQUEST =
+  'I need a website for my bakery with a product catalogue, online cake ordering and a contact page. It should look premium and be ready as soon as possible.';
+
+const DUAL_CONTRADICTION_REQUEST =
+  'Build an online store. A customer login is mandatory, but customers must not create accounts. Online payment is required, but we do not want online payments.';
+
+function makeAnswer(
+  overrides: Partial<ClarificationAnswer> & {
+    questionId: string;
+    questionText: string;
+    relatedTopic: string;
+    answerText: string;
+  }
+): ClarificationAnswer {
+  const base: ClarificationAnswer = {
+    status: 'answered',
+    updatedAt: '2026-12-13T07:00:00.000Z',
+    roundNumber: 1,
+    ...overrides,
+  };
+  return {
+    ...base,
+    answerId: ensureStableAnswerId(base),
+  };
+}
+
+function toPreviousRequirements(analysis: BriefAnalysis): PreviousRequirementRef[] {
+  return [
+    ...analysis.confirmedRequirements.map((c) => ({
+      id: c.id,
+      stableId: c.stableId,
+      title: c.title,
+      category: c.category,
+      status: 'confirmed' as const,
+      isExclusion: c.isExclusion,
+      supportingQuote: c.supportingQuote,
+      description: c.description,
+    })),
+    ...analysis.unclearRequirements.map((u) => ({
+      id: u.id,
+      stableId: u.stableId,
+      title: u.title,
+      category: u.category,
+      status: 'unclear' as const,
+      supportingQuote: u.supportingQuote,
+      explanation: u.explanation,
+      suggestedQuestion: u.suggestedQuestion,
+      cueTags: u.cueTags,
+    })),
+    ...analysis.missingInformation.map((m) => ({
+      id: m.id,
+      stableId: m.stableId,
+      title: m.title,
+      category: m.category,
+      status: 'missing' as const,
+      whyItMatters: m.whyItMatters,
+      suggestedQuestion: m.suggestedQuestion,
+      priority: m.priority,
+    })),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// 1. Compound budget + timeline risk question deduplication
+// ---------------------------------------------------------------------------
+test('FINAL-01: Compound budget+timeline risk question does not duplicate atomic budget and timeline questions and transfers risk links', () => {
+  const compoundQ: ClientQuestion = {
+    id: 'Q3',
+    question: 'What is the budget and expected launch date?',
+    priority: 'High',
+    relatedItemIds: ['R1'],
+    relatedTopic: 'Budget & Scope Risks: Undefined Budget and Timeline',
+    whyItMatters: 'Undefined budget and timeline create scope alignment risk.',
+    sourceType: 'risk',
+    relatedRiskId: 'R1',
+    relatedRiskIds: ['R1'],
+    relatedRiskStableIds: ['RISK-BUDG-1234'],
+  };
+  assert.equal(classifyQuestionDecisionKey(compoundQ), 'decision:budget_timeline');
+
+  const atomicBudgetQ: ClientQuestion = {
+    id: 'Q1',
+    question: 'What is the overall project budget amount or range for this project?',
+    priority: 'High',
+    relatedItemIds: ['M1'],
+    relatedTopic: 'Budget',
+    whyItMatters: 'Budget ceiling defines feasible scope.',
+    sourceType: 'requirement',
+  };
+  const atomicTimelineQ: ClientQuestion = {
+    id: 'Q5',
+    question: 'What is the target launch date or expected delivery timeline?',
+    priority: 'Medium',
+    relatedItemIds: ['M2'],
+    relatedTopic: 'Timeline & Deadlines',
+    whyItMatters: 'Target timeline sets milestone pacing.',
+    sourceType: 'requirement',
+  };
+
+  const deduped = deduplicateClientQuestions([atomicBudgetQ, compoundQ, atomicTimelineQ], [], [], []);
+
+  assert.equal(
+    deduped.length,
+    2,
+    `Expected exactly 2 atomic questions (budget + timeline), got ${deduped.length}: ${deduped.map((q) => `${q.id}:${q.question}`).join(' | ')}`
+  );
+  const budgetRes = deduped.find((q) => q.decisionKey === 'decision:budget');
+  const timelineRes = deduped.find((q) => q.decisionKey === 'decision:timeline');
+  assert.ok(budgetRes && timelineRes, 'Both atomic budget and timeline questions must be retained');
+  assert.ok(
+    budgetRes.relatedRiskStableIds?.includes('RISK-BUDG-1234'),
+    'Budget question must inherit risk stableId from dropped compound risk question'
+  );
+  assert.ok(
+    timelineRes.relatedRiskStableIds?.includes('RISK-BUDG-1234'),
+    'Timeline question must inherit risk stableId from dropped compound risk question'
+  );
+  assert.equal(timelineRes.priority, 'High', 'Timeline question must inherit High priority from compound risk');
+});
+
+// ---------------------------------------------------------------------------
+// 2. Partial budget-only clarification narrows compound question & splits compound gap
+// ---------------------------------------------------------------------------
+test('FINAL-02: Partial budget-only answer narrows compound budget+timeline question, splits compound missing gap, and keeps compound risk unresolved', () => {
+  const budgetOnlyAns = makeAnswer({
+    questionId: 'Q1',
+    questionText: 'What is the overall project budget amount or range for this project?',
+    relatedTopic: 'Budget',
+    answerText: 'Budget is INR 40,000.',
+  });
+
+  // 2a. Compound question narrows to timeline-only
+  const compoundQ: ClientQuestion = {
+    id: 'Q3',
+    question: 'What is the budget and expected launch date?',
+    priority: 'High',
+    relatedItemIds: ['R1'],
+    relatedTopic: 'Budget & Scope Risks: Undefined Budget and Timeline',
+    whyItMatters: 'Budget and timeline must be confirmed.',
+    sourceType: 'risk',
+    relatedRiskId: 'R1',
+    relatedRiskStableIds: ['RISK-BUDG-ABCD'],
+  };
+  const narrowed = deduplicateClientQuestions([compoundQ], [budgetOnlyAns], [], []);
+  assert.equal(narrowed.length, 1);
+  assert.equal(narrowed[0].decisionKey, 'decision:timeline');
+  assert.ok(!/\bbudget\b/i.test(narrowed[0].question), 'Narrowed question must NOT ask about budget again');
+  assert.match(narrowed[0].question, /launch date|timeline/i);
+
+  // 2b. Compound missing requirement splits so Budget clears while Timeline remains Missing
+  const incorporated = incorporateClarificationAnswers({
+    originalRequest: BAKERY_REQUEST,
+    confirmedRequirements: [],
+    unclearRequirements: [],
+    missingInformation: [
+      {
+        id: 'M1',
+        title: 'Undefined Budget and Timeline',
+        category: 'Budget & Acceptance',
+        whyItMatters: 'Both budget and timeline are missing.',
+        suggestedQuestion: 'What is the budget and expected launch date?',
+        priority: 'High',
+      },
+    ],
+    clarificationAnswers: [budgetOnlyAns],
+  });
+
+  assert.ok(
+    !incorporated.missingInformation.some((m) => /undefined budget and timeline/i.test(m.title)),
+    'Stale compound "Undefined Budget and Timeline" must be replaced when Budget is confirmed'
+  );
+  assert.ok(
+    incorporated.missingInformation.some((m) => /timeline|launch date/i.test(m.title)),
+    'Unanswered Timeline must remain in Missing Information'
+  );
+  assert.ok(
+    incorporated.confirmedRequirements.some((c) => /project budget/i.test(c.title) && /40,000/.test(c.supportingQuote)),
+    'Confirmed budget must have clean positive title "Project Budget"'
+  );
+
+  // 2c. Compound risk "Undefined Budget and Timeline" stays unresolved when ONLY budget is answered
+  const partialRiskRes = findValidatedResolutionForRisk({
+    riskCategory: 'Budget & Scope Risks',
+    riskTitle: 'Undefined Budget and Timeline',
+    riskTopics: ['budget', 'timeline'],
+    answers: [budgetOnlyAns],
+  });
+  assert.equal(
+    partialRiskRes,
+    null,
+    'Compound Budget + Timeline risk must NOT resolve when only Budget was answered'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 3. Complete budget + timeline clarification: no "Undefined Budget and Timeline" confirmed,
+//    no duplicate timeline/budget requirements, compound risk resolves cleanly
+// ---------------------------------------------------------------------------
+test('FINAL-03: Answering budget and timeline never creates "Undefined Budget and Timeline" as Confirmed or duplicates Timeline, and resolves compound risk', () => {
+  assert.equal(
+    sanitizeConfirmedRequirementTitle('Undefined Budget and Timeline', 'Budget is INR 40,000.', false),
+    'Project Budget'
+  );
+  assert.equal(
+    sanitizeConfirmedRequirementTitle('Missing Timeline', 'Deadline is 30 days.', false),
+    'Project Timeline'
+  );
+
+  const ansBudget = makeAnswer({
+    questionId: 'Q1',
+    questionText: 'What is your budget range for this project?',
+    relatedTopic: 'Budget',
+    answerText: 'Budget is INR 40,000.',
+  });
+  const ansTimeline = makeAnswer({
+    questionId: 'Q5',
+    questionText: 'What is the target deadline or launch date?',
+    relatedTopic: 'Timeline & Deadlines',
+    answerText: 'Deadline is 30 days.',
+  });
+  const ansCompound = makeAnswer({
+    questionId: 'Q3',
+    questionText: 'What is the budget and expected launch date?',
+    relatedTopic: 'Budget & Scope Risks: Undefined Budget and Timeline',
+    answerText: 'Budget is INR 40,000. Deadline is 30 days.',
+  });
+  const ansDesign = makeAnswer({
+    questionId: 'Q2',
+    questionText: 'What visual style and reference websites do you prefer?',
+    relatedTopic: 'Visual Design',
+    answerText: 'Premium minimalist design with warm neutral colours. No reference websites are available.',
+  });
+  const ansPayment = makeAnswer({
+    questionId: 'Q4',
+    questionText: 'Which payment methods, payment gateway, and e-commerce platform will be used?',
+    relatedTopic: 'Platform Selection and Payment Integration',
+    answerText:
+      'Accepted payment methods are UPI and Cash on Delivery only. Payment gateway and e-commerce platform have not been selected.',
+  });
+
+  // Simulate aggressive Gemini output that accidentally emits:
+  // - "Undefined Budget and Timeline" under confirmedRequirements
+  // - Duplicate Timeline requirements ("Project Timeline" + "Timeline & Deadlines")
+  // - Duplicate Payment Methods ("UPI Payment Method" + "Cash on Delivery Payment Method")
+  const rawExtraction: RawGeminiExtraction = {
+    projectTitle: 'Bakery Website & Online Cake Ordering Brief',
+    projectOverview: 'A premium minimalist bakery website with product catalogue, online cake ordering, and contact page.',
+    objectives: ['Launch a bakery website within 30 days on a budget of INR 40,000.'],
+    confirmedRequirements: [
+      {
+        title: 'Product Catalogue',
+        description: 'Display bakery products.',
+        category: 'Content & Assets',
+        supportingQuote: 'product catalogue',
+        isExclusion: false,
+      },
+      {
+        title: 'Online Cake Ordering',
+        description: 'Customers order cakes online.',
+        category: 'Features & Functionality',
+        supportingQuote: 'online cake ordering',
+        isExclusion: false,
+      },
+      {
+        title: 'Contact Page',
+        description: 'Bakery contact page.',
+        category: 'Pages & Screens',
+        supportingQuote: 'contact page',
+        isExclusion: false,
+      },
+      {
+        title: 'Undefined Budget and Timeline',
+        description: 'Client specified INR 40,000 budget.',
+        category: 'Budget & Acceptance',
+        supportingQuote: 'Budget is INR 40,000.',
+        isExclusion: false,
+        evidenceSource: 'clarification_answer',
+        evidenceQuestionId: 'Q1',
+      },
+      {
+        title: 'Project Timeline',
+        description: 'Deliver within 30 days.',
+        category: 'Timeline & Deadlines',
+        supportingQuote: 'Deadline is 30 days.',
+        isExclusion: false,
+        evidenceSource: 'clarification_answer',
+        evidenceQuestionId: 'Q5',
+      },
+      {
+        title: 'Timeline & Deadlines',
+        description: 'Ready in 30 days.',
+        category: 'Timeline & Deadlines',
+        supportingQuote: 'Deadline is 30 days.',
+        isExclusion: false,
+        evidenceSource: 'clarification_answer',
+        evidenceQuestionId: 'Q3',
+      },
+      {
+        title: 'Payment Methods (UPI)',
+        description: 'Supports UPI payments.',
+        category: 'Features & Functionality',
+        supportingQuote: 'Accepted payment methods are UPI and Cash on Delivery only.',
+        isExclusion: false,
+        evidenceSource: 'clarification_answer',
+        evidenceQuestionId: 'Q4',
+      },
+      {
+        title: 'Payment Methods (Cash on Delivery)',
+        description: 'Supports Cash on Delivery.',
+        category: 'Features & Functionality',
+        supportingQuote: 'Accepted payment methods are UPI and Cash on Delivery only.',
+        isExclusion: false,
+        evidenceSource: 'clarification_answer',
+        evidenceQuestionId: 'Q4',
+      },
+    ],
+    unclearRequirements: [],
+    missingInformation: [],
+    deliverables: [
+      { name: 'Product Catalogue', description: 'Product catalogue pages.', status: 'confirmed', supportingEvidence: 'product catalogue' },
+      { name: 'Online Cake Ordering', description: 'Cake ordering workflow.', status: 'confirmed', supportingEvidence: 'online cake ordering' },
+      { name: 'Contact Page', description: 'Contact page.', status: 'confirmed', supportingEvidence: 'contact page' },
+    ],
+    clientQuestions: [],
+    constraints: [],
+    pendingDecisions: [],
+    recommendedNextSteps: ['Select payment gateway and e-commerce platform.'],
+  };
+
+  const answers = [ansBudget, ansTimeline, ansCompound, ansDesign, ansPayment];
+  const gate2And3 = runDeterministicGates(BAKERY_REQUEST, rawExtraction, answers);
+  const gate4 = runDeterministicSemanticGate(gate2And3, answers);
+  const incorporated = incorporateClarificationAnswers({
+    originalRequest: BAKERY_REQUEST,
+    confirmedRequirements: gate4.confirmedRequirements,
+    unclearRequirements: gate4.unclearRequirements,
+    missingInformation: gate2And3.missingInformation,
+    clarificationAnswers: answers,
+  });
+
+  const risks = validateAndEnrichRisks({
+    originalRequest: BAKERY_REQUEST,
+    rawRisks: [
+      {
+        title: 'Undefined Budget and Timeline',
+        category: 'Budget & Scope Risks',
+        severity: 'High',
+        status: 'Needs Clarification',
+        relatedRequirements: ['Budget', 'Timeline'],
+        supportingQuotes: ['be ready as soon as possible'],
+        explanation: 'Original request lacked budget and timeline.',
+        potentialImpact: 'Scope and launch expectations may misalign.',
+        recommendedResolution: 'Confirm budget and launch date.',
+        clarificationQuestion: 'What is the budget and expected launch date?',
+      },
+    ],
+    confirmedRequirements: incorporated.confirmedRequirements,
+    unclearRequirements: incorporated.unclearRequirements,
+    missingInformation: incorporated.missingInformation,
+    clarificationAnswers: answers,
+  });
+
+  const assembled = assembleBriefAnalysis({
+    originalRequest: BAKERY_REQUEST,
+    raw: rawExtraction,
+    gate2And3: { ...gate2And3, missingInformation: incorporated.missingInformation },
+    gate4: {
+      ...gate4,
+      confirmedRequirements: incorporated.confirmedRequirements,
+      unclearRequirements: incorporated.unclearRequirements,
+    },
+    modelUsed: 'gemini-3.1-flash-lite',
+    modelCallsUsed: 1,
+    risks,
+    riskAssessmentMode: 'gemini-live',
+    clarificationRound: 1,
+    appliedClarificationAnswers: answers,
+  });
+
+  const final = validateCrossReferencesAndConsistency(assembled);
+
+  // 1. ZERO confirmed titles may start with "Undefined", "Missing", "Unspecified", etc.
+  assert.ok(
+    !final.confirmedRequirements.some((c) => /^(undefined|missing|unspecified|unselected|pending)\b/i.test(c.title)),
+    `Found problem-framed confirmed title: ${final.confirmedRequirements.map((c) => c.title).join(' | ')}`
+  );
+
+  // 2. Exactly ONE Budget and ONE Timeline confirmed requirement (no duplicates!)
+  const budgetConfirmed = final.confirmedRequirements.filter((c) => /budget/i.test(c.title) && !c.isExclusion);
+  const timelineConfirmed = final.confirmedRequirements.filter((c) => /timeline|deadline/i.test(c.title) && !c.isExclusion);
+  assert.equal(budgetConfirmed.length, 1, `Expected 1 budget requirement, got ${budgetConfirmed.map((c) => c.title).join(', ')}`);
+  assert.equal(timelineConfirmed.length, 1, `Expected 1 timeline requirement, got ${timelineConfirmed.map((c) => c.title).join(', ')}`);
+
+  // 3. Exactly ONE Accepted Payment Methods confirmed requirement (no duplicated payment-method items!)
+  const paymentMethodConfirmed = final.confirmedRequirements.filter(
+    (c) => /payment\s*method|upi|cash on delivery/i.test(c.title) && !c.isExclusion
+  );
+  assert.equal(
+    paymentMethodConfirmed.length,
+    1,
+    `Expected 1 payment-methods requirement, got ${paymentMethodConfirmed.map((c) => c.title).join(', ')}`
+  );
+
+  // 4. Visual design confirmed positively (never excluded)
+  assert.ok(
+    final.confirmedRequirements.some(
+      (c) => !c.isExclusion && /minimalist|warm neutral|visual design/i.test(`${c.title} ${c.supportingQuote}`)
+    ),
+    'Visual design direction must be confirmed positively'
+  );
+  assert.ok(
+    !final.confirmedRequirements.some(
+      (c) => c.isExclusion && /visual design|minimalist|warm neutral/i.test(`${c.title} ${c.supportingQuote}`)
+    ),
+    'Missing reference websites must NOT turn visual design into an exclusion'
+  );
+
+  // 5. Payment gateway AND e-commerce platform remain unresolved in Missing Information & Open Risks
+  assert.ok(final.missingInformation.some((m) => /payment\s*gateway/i.test(m.title)));
+  assert.ok(final.missingInformation.some((m) => /e-?commerce\s*platform/i.test(m.title)));
+
+  // 6. Compound "Undefined Budget and Timeline" risk is now Resolved with both Q1 & Q5 (or Q3) linked
+  const compoundRisk = (final.risks ?? []).find((r) => /undefined budget and timeline/i.test(r.title));
+  assert.ok(compoundRisk, 'Compound risk should remain tracked as Resolved for auditability');
+  assert.equal(compoundRisk.status, 'Resolved');
+  assert.ok(
+    !final.clientQuestions.some((q) => /budget|launch date|deadline/i.test(q.question)),
+    `Answered budget/timeline questions must not linger: ${final.clientQuestions.map((q) => q.question).join(' | ')}`
+  );
+
+  // 7. Readiness matches exact formula across canonical, Markdown, and PDF model
+  const expectedReadiness = calculateReadinessScore(
+    final.confirmedRequirements.length,
+    final.unclearRequirements.length,
+    final.missingInformation.length
+  );
+  assert.equal(final.readinessScore.score, expectedReadiness.score);
+  const md = formatBriefToMarkdown(final);
+  assert.ok(md.includes(`${expectedReadiness.score} / 100`));
+  const pdfModel = preparePdfExportModel({
+    analysis: final,
+    clarificationHistory: [],
+    customBriefText: null,
+  });
+  assert.equal(pdfModel.readinessSummary.score, expectedReadiness.score);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Scenario H: Dual contradiction detection & isolated partial resolution
+// ---------------------------------------------------------------------------
+test('FINAL-04: Dual contradiction (customer login vs create accounts + online payment) resolves ONLY the answered contradiction', () => {
+  const pairs = findAllContradictionPairs(DUAL_CONTRADICTION_REQUEST);
+  assert.equal(
+    pairs.length,
+    2,
+    `Expected 2 distinct contradiction pairs (login/accounts + online payment), got ${pairs.length}: ${pairs.map((p) => p.topicLabel).join(' | ')}`
+  );
+
+  const baseline = analyzeRequestRuleBased(DUAL_CONTRADICTION_REQUEST, 'Baseline');
+  const baselineConflictRisks = (baseline.risks ?? []).filter(
+    (r) => r.category === 'Contradictory Requirements'
+  );
+  assert.equal(
+    baselineConflictRisks.length,
+    2,
+    `Expected 2 Contradictory Requirements risks, got ${baselineConflictRisks.length}`
+  );
+
+  // Resolve ONLY the customer login / account contradiction using a mixed reply
+  const loginQ = baseline.clientQuestions.find((q) =>
+    /login|account/i.test(`${q.question} ${q.relatedTopic}`)
+  );
+  const ansGuestCheckout = makeAnswer({
+    questionId: loginQ?.id ?? 'Q1',
+    questionText:
+      loginQ?.question ??
+      'Should customer login / user accounts be included in Version 1 or excluded?',
+    relatedTopic: loginQ?.relatedTopic ?? 'Contradictory Requirements',
+    answerText: 'Customer login is not required; use guest checkout only.',
+  });
+
+  const updated = reanalyzeRequestRuleBased({
+    originalRequest: DUAL_CONTRADICTION_REQUEST,
+    answers: [ansGuestCheckout],
+    clarificationRound: 1,
+    previousRequirements: toPreviousRequirements(baseline),
+    previousQuestions: baseline.clientQuestions,
+    fallbackReason: 'Scenario H partial resolution test',
+  });
+
+  const loginRisk = (updated.risks ?? []).find(
+    (r) => r.category === 'Contradictory Requirements' && /login|account/i.test(r.title)
+  );
+  const paymentRisk = (updated.risks ?? []).find(
+    (r) => r.category === 'Contradictory Requirements' && /payment/i.test(r.title)
+  );
+  assert.ok(loginRisk, 'Login/account contradiction risk must be preserved');
+  assert.ok(paymentRisk, 'Online payment contradiction risk must be preserved');
+
+  assert.equal(
+    loginRisk.status,
+    'Resolved',
+    'Customer login / account contradiction must resolve via "Customer login is not required; use guest checkout only."'
+  );
+  assert.notEqual(
+    paymentRisk.status,
+    'Resolved',
+    'Unanswered online payment contradiction must remain unresolved'
+  );
+
+  assert.ok(
+    updated.confirmedRequirements.some((c) => c.isExclusion && /login|account/i.test(`${c.title} ${c.supportingQuote}`)),
+    'Customer login exclusion must be recorded in Confirmed Requirements'
+  );
+  assert.ok(
+    updated.confirmedRequirements.some((c) => !c.isExclusion && /guest checkout/i.test(`${c.title} ${c.supportingQuote}`)),
+    'Guest checkout positive requirement must be recorded in Confirmed Requirements'
+  );
+  assert.ok(
+    updated.unclearRequirements.some((u) => /payment/i.test(`${u.title} ${u.supportingQuote}`)),
+    'Unresolved online payment contradiction must remain in Unclear Requirements'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 5. Authoritative reconciliation splits partial compound previous missing items
+// ---------------------------------------------------------------------------
+test('FINAL-05: Authoritative previous-requirement reconciliation splits partially resolved compound Budget and Timeline instead of restoring stale compound item', () => {
+  const prevRefs: PreviousRequirementRef[] = [
+    {
+      id: 'M1',
+      stableId: 'REQ-COMP-BT01',
+      title: 'Undefined Budget and Timeline',
+      category: 'Budget & Acceptance',
+      status: 'missing',
+      whyItMatters: 'Need budget and launch timeline.',
+      suggestedQuestion: 'What is the budget and expected launch date?',
+      priority: 'High',
+    },
+  ];
+  const ansBudget = makeAnswer({
+    questionId: 'Q1',
+    questionText: 'What is the budget?',
+    relatedTopic: 'Budget',
+    answerText: 'Budget is INR 40,000.',
+  });
+
+  const rec = reconcileWithAuthoritativePreviousRequirements({
+    originalRequest: BAKERY_REQUEST,
+    previousRequirements: prevRefs,
+    confirmedRequirements: [],
+    unclearRequirements: [],
+    missingInformation: [],
+    clarificationAnswers: [ansBudget],
+  });
+
+  assert.ok(
+    !rec.missingInformation.some((m) => /undefined budget and timeline/i.test(m.title)),
+    'Stale compound item must NOT be resurrected after budget is confirmed'
+  );
+  assert.ok(
+    rec.missingInformation.some((m) => /timeline|launch date/i.test(m.title)),
+    'Only the unresolved Timeline half should be restored'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 6. PDF repeated manual-edit export updates cleanly
+// ---------------------------------------------------------------------------
+test('FINAL-06: PDF export reflects sequential manual edits cleanly and produces valid multi-page bytes', () => {
+  const analysis = analyzeRequestRuleBased(BAKERY_REQUEST, 'Baseline');
+  const md = formatBriefToMarkdown(analysis);
+
+  const edit1 = `${md}\n\nReviewer Note 1: Approved initial bakery wireframe.`;
+  const edit2 = `${md}\n\nReviewer Note 2: Final bakery brief signed off for INR 40,000 / 30 days.`;
+
+  const model1 = preparePdfExportModel({ analysis, clarificationHistory: [], customBriefText: edit1 });
+  const model2 = preparePdfExportModel({ analysis, clarificationHistory: [], customBriefText: edit2 });
+
+  assert.ok(model1.reviewerEditAppendix?.entries[0].lines[0].includes('Reviewer Note 1'));
+  assert.ok(model2.reviewerEditAppendix?.entries[0].lines[0].includes('Reviewer Note 2'));
+  assert.ok(!model2.reviewerEditAppendix?.entries[0].lines[0].includes('Reviewer Note 1'));
+
+  const pdf1 = generateProjectBriefPdfBytes({ analysis, clarificationHistory: [], customBriefText: edit1 });
+  const pdf2 = generateProjectBriefPdfBytes({ analysis, clarificationHistory: [], customBriefText: edit2 });
+  assert.equal(pdf1.ok, true);
+  assert.equal(pdf2.ok, true);
+  if (pdf1.ok && pdf2.ok) {
+    assert.equal(new TextDecoder('latin1').decode(pdf1.bytes.slice(0, 5)), '%PDF-');
+    assert.equal(new TextDecoder('latin1').decode(pdf2.bytes.slice(0, 5)), '%PDF-');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 7. Scenario J: Controlled AI-failure fallback behavior (honest labeling, no leaks)
+// ---------------------------------------------------------------------------
+test('FINAL-07: Controlled Gemini unavailability/failure cleanly activates rule-based fallback with honest labeling and zero leaked secrets', async () => {
+  const simulatedErr = Object.assign(new Error('503 Service Unavailable: upstream maintenance'), {
+    status: 503,
+  });
+  try {
+    const fallbackResult = await analyzeClientRequest(BAKERY_REQUEST, undefined, {
+      _forceFailureForTest: simulatedErr,
+    });
+
+    assert.equal(fallbackResult.analysisMode, 'rule-based-fallback');
+    assert.equal(fallbackResult.riskAssessmentMode, 'rule-based-limited');
+    assert.ok(
+      fallbackResult.fallbackReason && fallbackResult.fallbackReason.length > 5,
+      'Fallback reason must be clearly populated'
+    );
+    assert.ok(
+      !/AIza|GEMINI_API_KEY|stack|at\s+\w+\s+\(/i.test(fallbackResult.fallbackReason ?? ''),
+      'Fallback reason must never leak API keys or stack traces'
+    );
+    assert.equal(fallbackResult.originalRequest, BAKERY_REQUEST);
+    assert.ok(fallbackResult.confirmedRequirements.length >= 2);
+    assert.ok(fallbackResult.clientQuestions.length >= 2);
+
+    // Also test reanalyzeClientRequest under controlled AI failure
+    const ansBudget = makeAnswer({
+      questionId: 'Q1',
+      questionText: 'What is the overall project budget?',
+      relatedTopic: 'Budget',
+      answerText: 'Budget is INR 40,000.',
+    });
+    const fallbackReanalyze = await reanalyzeClientRequest(
+      {
+        originalRequest: BAKERY_REQUEST,
+        clarificationRound: 1,
+        answers: [ansBudget],
+        priorAnswers: [],
+        previousSummary: {
+          projectTitle: fallbackResult.projectTitle,
+          confirmedTitles: fallbackResult.confirmedRequirements.map((c) => c.title),
+          unclearTitles: fallbackResult.unclearRequirements.map((u) => u.title),
+          missingTitles: fallbackResult.missingInformation.map((m) => m.title),
+          openRiskTitles: (fallbackResult.risks ?? []).map((r) => r.title),
+          previousRequirements: toPreviousRequirements(fallbackResult),
+          previousRisks: fallbackResult.risks ?? [],
+          previousQuestions: fallbackResult.clientQuestions,
+          usedQuestionIds: fallbackResult.clientQuestions.map((q) => q.id),
+          previousConstraints: fallbackResult.constraints,
+          previousPendingDecisions: fallbackResult.pendingDecisions,
+        },
+      },
+      undefined,
+      { _forceFailureForTest: simulatedErr }
+    );
+
+    assert.equal(fallbackReanalyze.analysisMode, 'rule-based-fallback');
+    assert.ok(
+      fallbackReanalyze.confirmedRequirements.some((c) => /40,000/.test(c.supportingQuote)),
+      'Rule-based fallback reanalysis must still incorporate submitted clarification answers'
+    );
+    assert.ok(
+      !fallbackReanalyze.clientQuestions.some((q) => q.decisionKey === 'decision:budget'),
+      'Answered budget question must be removed in rule-based fallback reanalysis'
+    );
+  } finally {
+    clearAiStatusCacheForTests();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 8. Risk question merge never duplicates atomic budget/timeline questions
+// ---------------------------------------------------------------------------
+test('FINAL-08: mergeRiskQuestionsIntoClientQuestions eliminates duplicate budget+timeline risk question end-to-end', () => {
+  const baseline = analyzeRequestRuleBased(BAKERY_REQUEST, 'Baseline');
+  const compoundRisk = {
+    id: 'R9',
+    stableId: 'RISK-BUDG-COMP',
+    title: 'Undefined Budget and Timeline',
+    category: 'Budget & Scope Risks' as const,
+    severity: 'High' as const,
+    status: 'Needs Clarification' as const,
+    dependencyState: 'unresolved' as const,
+    relatedRequirements: ['Budget', 'Timeline'],
+    supportingEvidence: [
+      {
+        quote: 'be ready as soon as possible',
+        source: 'original_request' as const,
+        sourceId: 'original_request',
+        matchType: 'exact' as const,
+        startOffset: 120,
+        endOffset: 147,
+      },
+    ],
+    explanation: 'Budget and timeline are not yet defined.',
+    potentialImpact: 'Scope misalignment.',
+    recommendedResolution: 'Confirm budget and launch date.',
+    clarificationQuestion: 'What is the budget and expected launch date?',
+  };
+
+  const merged = mergeRiskQuestionsIntoClientQuestions(
+    baseline.clientQuestions,
+    [...(baseline.risks ?? []), compoundRisk],
+    [],
+    []
+  );
+
+  const budgetAskingQuestions = merged.filter(
+    (q) => q.decisionKey === 'decision:budget' || /\bbudget\b/i.test(q.question)
+  );
+  const timelineAskingQuestions = merged.filter(
+    (q) =>
+      q.decisionKey === 'decision:timeline' ||
+      /\b(launch date|calendar date|timeline|deadline)\b/i.test(q.question)
+  );
+  assert.equal(
+    budgetAskingQuestions.length,
+    1,
+    `Expected exactly 1 question asking about budget, got ${budgetAskingQuestions.length}: ${budgetAskingQuestions.map((q) => q.question).join(' | ')}`
+  );
+  assert.equal(
+    timelineAskingQuestions.length,
+    1,
+    `Expected exactly 1 question asking about timeline, got ${timelineAskingQuestions.length}: ${timelineAskingQuestions.map((q) => q.question).join(' | ')}`
+  );
+});

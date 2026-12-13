@@ -582,7 +582,8 @@ function buildProjectBriefPdfDoc(params: {
       doc.setTextColor(30, 41, 59);
       const lineHeight = 4.4;
       for (const item of items) {
-        const wrapped = doc.splitTextToSize(`- ${item}`, contentWidth - 12);
+        const cleanItem = item.replace(/^\s*(?:[-*•]\s+)+/, '').trim();
+        const wrapped = doc.splitTextToSize(`- ${cleanItem}`, contentWidth - 12);
         ensureSpace(wrapped.length * lineHeight + 1.5);
         for (const line of wrapped) {
           doc.text(line, marginX + 2, cursorY);
@@ -598,7 +599,8 @@ function buildProjectBriefPdfDoc(params: {
       if (items.length === 0) return;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9.2);
-      const firstWrapped = doc.splitTextToSize(`- ${items[0]}`, contentWidth - 12);
+      const cleanFirst = items[0].replace(/^\s*(?:[-*•]\s+)+/, '').trim();
+      const firstWrapped = doc.splitTextToSize(`- ${cleanFirst}`, contentWidth - 12);
       const neededHeight = 8 + firstWrapped.length * 4.4 + 4;
       ensureSpace(neededHeight);
       drawParagraph(label, { bold: true, fontSize: 9.5, color: NAVY });
@@ -961,13 +963,19 @@ function buildProjectBriefPdfDoc(params: {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(9.2);
         const firstNoteLines = doc.splitTextToSize(`- ${firstEntry.lines[0] ?? ''}`, contentWidth - 12);
-        const firstEntryHeight = 7 + firstNoteLines.length * 4.4 + 3;
+        // Must cover: drawSectionHeading (11mm) + drawParagraph(introText) (introHeight) +
+        // drawSubheadingWithBullets's ensureSpace(8 + firstNoteLines * 4.4 + 4) + safety margin (6mm)
+        const firstSubheadingBlockHeight = 8 + firstNoteLines.length * 4.4 + 4;
+        const requiredAppendixStartHeight = Math.min(
+          bottomSafeY - 24,
+          11 + introHeight + firstSubheadingBlockHeight + 6
+        );
 
         // Keep appendix heading, introductory note, and first reviewer note together on the same page
         drawSectionHeading(
           String(sectionNum++),
           'Reviewer-Edited Brief Additions & Modifications (User-Edited Appendix)',
-          Math.min(bottomSafeY - 24, 12 + introHeight + firstEntryHeight)
+          requiredAppendixStartHeight
         );
         drawParagraph(introText, { italic: true, fontSize: 8.2, color: TEAL });
         for (const entry of model.reviewerEditAppendix.entries) {
