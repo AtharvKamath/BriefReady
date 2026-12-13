@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, round3-final]
+    branches: [main, round3-final, round3-polish]
   pull_request:
     branches: [main, round3-final]
 
