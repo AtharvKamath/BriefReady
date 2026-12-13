@@ -70,11 +70,16 @@ const TOPIC_STOP_WORDS = new Set([
   'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'has', 'have',
   'in', 'is', 'it', 'its', 'must', 'need', 'needs', 'not', 'of', 'on', 'or', 'our',
   'should', 'that', 'the', 'their', 'this', 'to', 'user', 'users', 'want', 'wants',
-  'we', 'will', 'with', 'able', 'can', 'client', 'project', 'request', 'system',
-  'feature', 'support', 'add', 'include', 'build', 'create', 'make', 'website',
-  'site', 'app', 'application', 'platform', 'store', 'tool', 'software', 'page',
-  'must', 'never', 'avoid', 'exclude', 'without', 'required', 'needed', 'any',
-  'just', 'only', 'also', 'please', 'company',
+  'we', 'will', 'with', 'able', 'can', 'client', 'project', 'projects', 'request',
+  'requests', 'system', 'systems', 'feature', 'features', 'support', 'add', 'include',
+  'included', 'build', 'create', 'make', 'website', 'websites', 'site', 'sites',
+  'app', 'apps', 'application', 'applications', 'platform', 'platforms', 'store',
+  'tool', 'software', 'page', 'pages', 'never', 'avoid', 'exclude', 'excluded',
+  'without', 'required', 'needed', 'any', 'just', 'only', 'also', 'please', 'company',
+  'business', 'requirement', 'requirements', 'scope', 'mandatory', 'optional',
+  'section', 'sections', 'web', 'online', 'version', 'phase', 'conflict',
+  'conflicting', 'contradiction', 'contradictory', 'instruction', 'instructions',
+  'statement', 'statements',
 ]);
 
 function normalizeChar(ch: string): string {
@@ -362,47 +367,256 @@ function tokensOverlapStrong(a: string[], b: string[]): boolean {
   return matches >= minRequired;
 }
 
+const CONTRADICTION_EXTRA_GENERIC_WORDS = new Set([
+  'integration', 'integrations', 'module', 'modules', 'functionality', 'capability',
+  'capabilities', 'option', 'options', 'component', 'components', 'service', 'services',
+  'element', 'elements', 'item', 'items', 'part', 'parts', 'content', 'area', 'areas',
+  'management', 'portal', 'interface', 'solution', 'solutions', 'capability', 'v1', 'v2',
+  'mvp', 'current', 'existing', 'new', 'main', 'basic', 'simple', 'full', 'complete',
+  'general', 'other', 'regarding', 'about', 'both', 'either', 'whether', 'clarify',
+  'clarification', 'confirm', 'confirmed', 'unclear', 'pending', 'resolved', 'decision',
+  'decisions', 'final', 'remove', 'removed', 'omit', 'omitted', 'keep', 'kept', 'defer',
+  'deferred', 'later', 'still', 'completely', 'strictly', 'explicitly', 'directly',
+  'does', 'did', 'don', 'doesn', 'didn', 'won', 'can', 'cannot', 'mustn', 'shouldn',
+  'would', 'could', 'might', 'may', 'being', 'been', 'into', 'onto', 'over', 'under',
+  'within', 'between', 'through', 'during', 'before', 'after', 'but', 'however',
+  'whereas', 'although', 'though', 'while', 'yet', 'nor', 'than', 'then', 'there',
+  'here', 'very', 'more', 'most', 'some', 'such', 'same', 'all', 'each', 'every',
+]);
+
+const PRESERVE_TRAILING_S_WORDS = new Set([
+  'sms', 'cms', 'ios', 'rss', 'css', 'aws', 'dns', 'pos', 'gps', 'tls', 'xss',
+  'news', 'status', 'access', 'address', 'business', 'canvas', 'analytics', 'logistics',
+  'fitness', 'wellness', 'express', 'process', 'progress', 'class', 'pass',
+]);
+
+function normalizeContradictionStem(token: string): string {
+  const lower = token.toLowerCase();
+  if (lower.length <= 3 || PRESERVE_TRAILING_S_WORDS.has(lower)) {
+    return lower;
+  }
+  if (lower === 'catalog' || lower === 'catalogs' || lower === 'catalogues') {
+    return 'catalogue';
+  }
+  if (lower.endsWith('ies') && lower.length > 4) {
+    return `${lower.slice(0, -3)}y`;
+  }
+  if (lower.endsWith('es') && /(?:ch|sh|x|z|ss)es$/.test(lower) && lower.length > 4) {
+    return lower.slice(0, -2);
+  }
+  if (lower.endsWith('s') && !lower.endsWith('ss') && !lower.endsWith('us') && !lower.endsWith('is')) {
+    return lower.slice(0, -1);
+  }
+  return lower;
+}
+
 /**
- * Detects direct sentence-level contradiction in the client request, e.g.:
+ * Extracts meaningful semantic subject tokens for contradiction detection and alignment.
+ * Strips generic structural words (website, page, company, project, requirement, scope,
+ * integration, module, etc.) and normalizes simple singular/plural stems so contradictions
+ * only match on the actual conflicting feature/requirement subject.
+ */
+export function extractContradictionSubjectTokens(text: string): string[] {
+  const raw = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(
+      (w) =>
+        w.length >= 3 &&
+        !TOPIC_STOP_WORDS.has(w) &&
+        !CONTRADICTION_EXTRA_GENERIC_WORDS.has(w)
+    )
+    .map(normalizeContradictionStem)
+    .filter(
+      (w) =>
+        w.length >= 3 &&
+        !TOPIC_STOP_WORDS.has(w) &&
+        !CONTRADICTION_EXTRA_GENERIC_WORDS.has(w)
+    );
+  return Array.from(new Set(raw));
+}
+
+export function extractNegatedContradictionSubjectTokens(clause: string): string[] {
+  const match = clause.match(NEGATION_SPLIT_REGEX);
+  if (match && match.index !== undefined) {
+    const rawAfter = clause.slice(match.index + match[0].length);
+    const clauseAfterNegation =
+      rawAfter.split(/[,;.\u2014]|\b(?:but|however|whereas|instead)\b/i)[0] ?? rawAfter;
+    const tokens = extractContradictionSubjectTokens(clauseAfterNegation);
+    if (tokens.length > 0) return tokens;
+  }
+  return extractContradictionSubjectTokens(clause);
+}
+
+/**
+ * Strict semantic subject alignment for contradiction matching.
+ * Uses exact normalized stems only (never 4-char prefix collisions like comp/cont/prod).
+ */
+export function contradictionTokensAligned(
+  subjectTokens: string[],
+  candidateTokens: string[]
+): boolean {
+  if (subjectTokens.length === 0 || candidateTokens.length === 0) return false;
+  const candidateSet = new Set(candidateTokens.map(normalizeContradictionStem));
+  const normSubject = Array.from(new Set(subjectTokens.map(normalizeContradictionStem)));
+  let matches = 0;
+  for (const tok of normSubject) {
+    if (candidateSet.has(tok)) {
+      matches++;
+    }
+  }
+  if (normSubject.length === 1) return matches === 1;
+  if (normSubject.length === 2) return matches === 2;
+  return matches >= Math.min(2, normSubject.length);
+}
+
+export interface ContradictionPair {
+  topicLabel: string;
+  topicTokens: string[];
+  positiveSpan: SentenceSpan;
+  negativeSpan: SentenceSpan;
+}
+
+/**
+ * Finds all direct feature/requirement contradictions in the original client request
+ * across both cross-sentence and intra-sentence semantic clauses (e.g.
+ * "The blog is mandatory, but we do not want a blog on the website.").
+ *
+ * Requires meaningful semantic subject alignment (never generic words like website/page/company)
+ * and selects the most focused positive span per conflicting subject, deduplicating by topic.
+ */
+export function findAllContradictionPairs(originalRequest: string): ContradictionPair[] {
+  const clauses = splitIntoSemanticClauses(originalRequest);
+  if (clauses.length < 2) return [];
+
+  const pairsByTopicKey = new Map<string, ContradictionPair & { specificity: number }>();
+
+  for (let i = 0; i < clauses.length; i++) {
+    const negClause = clauses[i];
+    if (detectPromptInjection(negClause.text).length > 0) continue;
+    if (isMissingReferenceMaterialClause(negClause.text)) continue;
+    if (isUnresolvedDecisionClause(negClause.text)) continue;
+    if (!detectNegationCue(negClause.text)) continue;
+
+    const negTopics = extractNegatedContradictionSubjectTokens(negClause.text);
+    if (negTopics.length === 0) continue;
+
+    let bestPos: SentenceSpan | null = null;
+    let bestSpecificity = -1;
+
+    for (let j = 0; j < clauses.length; j++) {
+      if (i === j) continue;
+      const posClause = clauses[j];
+      if (detectPromptInjection(posClause.text).length > 0) continue;
+      if (isMissingReferenceMaterialClause(posClause.text)) continue;
+      if (isUnresolvedDecisionClause(posClause.text)) continue;
+      if (detectNegationCue(posClause.text)) continue;
+      if (detectOptionalOrConditionalCues(posClause.text).length > 0) continue;
+
+      const posTopics = extractContradictionSubjectTokens(posClause.text);
+      if (posTopics.length === 0) continue;
+      if (!contradictionTokensAligned(negTopics, posTopics)) continue;
+
+      // Prefer the most focused positive clause (e.g. "The blog is mandatory" over
+      // a broader list sentence "Build a company website with a blog, product catalogue and contact page")
+      const specificity = negTopics.length / posTopics.length;
+      if (
+        specificity > bestSpecificity ||
+        (specificity === bestSpecificity && bestPos && posClause.text.length < bestPos.text.length)
+      ) {
+        bestSpecificity = specificity;
+        bestPos = posClause;
+      }
+    }
+
+    if (bestPos) {
+      const topicKey = [...negTopics].sort().join('|');
+      const existing = pairsByTopicKey.get(topicKey);
+      if (!existing || bestSpecificity > existing.specificity) {
+        pairsByTopicKey.set(topicKey, {
+          topicLabel: negTopics.slice(0, 3).join(' '),
+          topicTokens: negTopics,
+          positiveSpan: bestPos,
+          negativeSpan: negClause,
+          specificity: bestSpecificity,
+        });
+      }
+    }
+  }
+
+  return Array.from(pairsByTopicKey.values()).map(({ specificity: _s, ...pair }) => pair);
+}
+
+/**
+ * Checks whether a specific requirement (by its own title and narrow quote) is actually
+ * the subject of a direct contradiction in originalRequest — preventing sibling features
+ * in the same sentence (e.g. Company Website, Product Catalogue, Contact Page) from being
+ * falsely flagged as contradictory when only "blog" is contradicted.
+ */
+export function findContradictionForRequirement(
+  originalRequest: string,
+  title: string,
+  quote: string
+): ContradictionPair | null {
+  const pairs = findAllContradictionPairs(originalRequest);
+  if (pairs.length === 0) return null;
+
+  const titleTokens = extractContradictionSubjectTokens(title);
+  if (titleTokens.length > 0) {
+    return pairs.find((pair) => contradictionTokensAligned(pair.topicTokens, titleTokens)) ?? null;
+  }
+
+  // Title consists solely of generic structural words (e.g. "Company Website", "Web Portal").
+  // Only treat it as contradicted if the quote itself is narrowly focused on the contradicted topic
+  // (or the title explicitly labels a conflict), NOT when the quote is a multi-feature sentence!
+  const quoteTokens = extractContradictionSubjectTokens(quote);
+  if (quoteTokens.length === 0) return null;
+
+  const titleIndicatesConflict = /\b(conflict|contradict|unclear|ambiguous|conflicting)\b/i.test(title);
+  for (const pair of pairs) {
+    if (!contradictionTokensAligned(pair.topicTokens, quoteTokens)) continue;
+    if (titleIndicatesConflict || quoteTokens.length <= pair.topicTokens.length + 1) {
+      return pair;
+    }
+  }
+  return null;
+}
+
+/**
+ * Detects direct contradiction involving a specific sentence/clause in the client request, e.g.:
  * "Include a blog. The website must not include a blog."
- * Contradicted requirements must remain Unclear and never be promoted to Confirmed.
+ * or intra-sentence: "The blog is mandatory, but we do not want a blog on the website."
+ * Uses semantic subject alignment so generic shared words (website, page, company) never trigger false positives.
  */
 export function detectSentenceLevelContradiction(
   originalRequest: string,
   targetSentence: string
 ): boolean {
-  const spans = splitIntoSentenceSpans(originalRequest);
-  if (spans.length < 2) return false;
+  const pairs = findAllContradictionPairs(originalRequest);
+  if (pairs.length === 0) return false;
 
   const targetNorm = targetSentence.trim().toLowerCase();
-  const targetIsNegative = detectNegationCue(targetSentence);
+  const targetClauses = splitIntoSemanticClauses(targetSentence);
 
-  if (targetIsNegative) {
-    const negatedTopics = extractNegatedTopicTokens(targetSentence);
-    if (negatedTopics.length === 0) return false;
-
-    for (const span of spans) {
-      if (span.text.trim().toLowerCase() === targetNorm) continue;
-      if (detectNegationCue(span.text)) continue;
-      if (detectOptionalOrConditionalCues(span.text).length > 0) continue;
-      const otherTopics = extractTopicTokens(span.text);
-      if (tokensOverlapStrong(negatedTopics, otherTopics)) {
+  for (const pair of pairs) {
+    const posNorm = pair.positiveSpan.text.trim().toLowerCase();
+    const negNorm = pair.negativeSpan.text.trim().toLowerCase();
+    if (
+      targetNorm === posNorm ||
+      targetNorm === negNorm ||
+      targetNorm.includes(posNorm) ||
+      targetNorm.includes(negNorm)
+    ) {
+      return true;
+    }
+    for (const tc of targetClauses) {
+      const tcTokens = detectNegationCue(tc.text)
+        ? extractNegatedContradictionSubjectTokens(tc.text)
+        : extractContradictionSubjectTokens(tc.text);
+      if (contradictionTokensAligned(pair.topicTokens, tcTokens)) {
         return true;
       }
-    }
-    return false;
-  }
-
-  // Target is positive: check whether another sentence explicitly negates a topic present in target
-  const targetTopics = extractTopicTokens(targetSentence);
-  if (targetTopics.length === 0) return false;
-
-  for (const span of spans) {
-    if (span.text.trim().toLowerCase() === targetNorm) continue;
-    if (!detectNegationCue(span.text)) continue;
-    const negatedTopics = extractNegatedTopicTokens(span.text);
-    if (negatedTopics.length > 0 && tokensOverlapStrong(negatedTopics, targetTopics)) {
-      return true;
     }
   }
   return false;
@@ -776,7 +990,9 @@ export function classifyClarificationDecisionStance(text: string): Clarification
 
   if (
     /^(yes\b|include\b|keep\b|add\b)/i.test(posText.trim()) ||
-    /\b(include\s+in\s+version\s*1|include\s+in\s+v1|must\s+include|required\s+in\s+v1)\b/i.test(posText)
+    /\b(include\s+in\s+version\s*1|include\s+in\s+v1|include\s+(?:the\s+|a\s+)?[\w-]+\s+in\s+(?:scope|v1|version\s*1)|must\s+include|must\s+be\s+included|should\s+be\s+included|required\s+in\s+(?:v1|scope)|want\s+(?:the\s+|a\s+)?[\w-]+\s+included|keep\s+(?:the\s+|a\s+)?[\w-]+\s+in\s+(?:scope|v1|version\s*1))\b/i.test(
+      posText
+    )
   ) {
     return 'include';
   }
@@ -785,36 +1001,19 @@ export function classifyClarificationDecisionStance(text: string): Clarification
 }
 
 /**
- * Finds both original conflicting sentence spans (positive + negative) for a topic
+ * Finds both original conflicting clause spans (positive + negative) for a topic
  * so resolved contradictions preserve complete historical evidence.
  */
 export function findContradictionSpansForTopic(
   originalRequest: string,
   topicTokens: string[]
 ): { positiveSpan: SentenceSpan; negativeSpan: SentenceSpan } | null {
-  if (topicTokens.length === 0) return null;
-  const spans = splitIntoSentenceSpans(originalRequest);
-  if (spans.length < 2) return null;
-
-  for (let i = 0; i < spans.length; i++) {
-    const negSpan = spans[i];
-    if (detectPromptInjection(negSpan.text).length > 0) continue;
-    if (!detectNegationCue(negSpan.text)) continue;
-
-    const negTopics = extractNegatedTopicTokens(negSpan.text);
-    if (negTopics.length === 0 || !tokensOverlapStrong(negTopics, topicTokens)) continue;
-
-    for (let j = 0; j < spans.length; j++) {
-      if (i === j) continue;
-      const posSpan = spans[j];
-      if (detectPromptInjection(posSpan.text).length > 0) continue;
-      if (detectNegationCue(posSpan.text)) continue;
-      if (detectOptionalOrConditionalCues(posSpan.text).length > 0) continue;
-
-      const posTopics = extractTopicTokens(posSpan.text);
-      if (tokensOverlapStrong(negTopics, posTopics)) {
-        return { positiveSpan: posSpan, negativeSpan: negSpan };
-      }
+  const cleanTopic = topicTokens.flatMap((t) => extractContradictionSubjectTokens(t));
+  if (cleanTopic.length === 0) return null;
+  const pairs = findAllContradictionPairs(originalRequest);
+  for (const pair of pairs) {
+    if (contradictionTokensAligned(pair.topicTokens, cleanTopic)) {
+      return { positiveSpan: pair.positiveSpan, negativeSpan: pair.negativeSpan };
     }
   }
   return null;
@@ -822,12 +1021,15 @@ export function findContradictionSpansForTopic(
 
 /**
  * Finds the latest decisive clarification answer that resolves a given topic contradiction.
+ * Enforces strict subject alignment so resolving one contradiction (e.g. blog) NEVER
+ * resolves an unrelated contradiction (e.g. live chat or newsletter).
  */
 export function findResolvingClarificationAnswer(
   topicTokens: string[],
   answers: ClarificationAnswer[]
 ): ClarificationAnswer | null {
-  if (topicTokens.length === 0 || answers.length === 0) return null;
+  const cleanTopic = topicTokens.flatMap((t) => extractContradictionSubjectTokens(t));
+  if (cleanTopic.length === 0 || answers.length === 0) return null;
   const submitted = answers.filter(
     (a) => a.status === 'answered' && a.answerText.trim().length > 0
   );
@@ -838,10 +1040,23 @@ export function findResolvingClarificationAnswer(
     if (stance === 'vague') continue;
     if (stance !== 'include' && stance !== 'exclude' && stance !== 'defer_phase2') continue;
 
-    const combinedTokens = extractTopicTokens(
-      `${ans.relatedTopic} ${ans.questionText} ${ans.answerText}`
+    const ansSubjectTokens = extractContradictionSubjectTokens(ans.answerText);
+    const qSubjectTokens = extractContradictionSubjectTokens(
+      `${ans.relatedTopic} ${ans.questionText}`
     );
-    if (tokensOverlapStrong(topicTokens, combinedTokens)) {
+
+    // If the answer explicitly names specific feature subject(s), require alignment with those
+    // answer subject tokens (so answering about "blog" never resolves a "newsletter" conflict).
+    // If the answer is a concise pronoun/binary reply (e.g. "Exclude it from scope", "Include in Version 1"),
+    // fall back to strict alignment against the question's subject tokens.
+    if (ansSubjectTokens.length > 0) {
+      if (contradictionTokensAligned(cleanTopic, ansSubjectTokens)) {
+        return ans;
+      }
+      continue;
+    }
+
+    if (qSubjectTokens.length > 0 && contradictionTokensAligned(cleanTopic, qSubjectTokens)) {
       return ans;
     }
   }
@@ -1568,12 +1783,22 @@ export function runDeterministicGates(
       continue;
     }
 
-    // Gate 3D: Direct contradiction check (e.g. "The website must include a blog." + "The website must not include a blog.")
-    // If a decisive clarification answer explicitly resolves the contradiction, confirm with clarification_answer provenance
-    // and preserve BOTH original conflicting quotes in historicalEvidence!
+    // Gate 3D: Direct subject-aligned contradiction check (e.g. "The blog is mandatory, but we do not want a blog.")
+    // Only flags requirements whose own semantic subject matches an actual contradiction pair —
+    // never contaminates unrelated sibling features (e.g. Company Website, Product Catalogue, Contact Page).
     let resolvedHistoricalEvidence: RiskEvidenceItem[] | undefined;
+    const matchedOrigContradiction = !isFromClarification
+      ? findContradictionForRequirement(
+          originalRequest,
+          item.title,
+          verification.matchedText ?? item.supportingQuote
+        )
+      : null;
+
     if (isFromClarification) {
-      const clarTopics = extractSpecificDomainTokens(`${item.title} ${item.description}`);
+      const clarTopics = extractContradictionSubjectTokens(
+        `${item.title} ${item.supportingQuote} ${item.description}`
+      );
       const pairSpans = findContradictionSpansForTopic(originalRequest, clarTopics);
       if (pairSpans) {
         resolvedHistoricalEvidence = [
@@ -1595,48 +1820,45 @@ export function runDeterministicGates(
           },
         ];
       }
-    } else if (detectSentenceLevelContradiction(originalRequest, enclosing.text)) {
-      const conflictTopics = detectNegationCue(enclosing.text)
-        ? extractNegatedTopicTokens(enclosing.text)
-        : extractTopicTokens(`${item.title} ${enclosing.text}`);
+    } else if (matchedOrigContradiction) {
+      const conflictTopics = matchedOrigContradiction.topicTokens;
+      const topicDisplay =
+        matchedOrigContradiction.topicLabel.charAt(0).toUpperCase() +
+        matchedOrigContradiction.topicLabel.slice(1);
       const resolvingAns = findResolvingClarificationAnswer(conflictTopics, submittedAnswers);
 
       if (resolvingAns) {
         const stance = classifyClarificationDecisionStance(resolvingAns.answerText);
-        const pairSpans = findContradictionSpansForTopic(originalRequest, conflictTopics);
         const isResolvedExclusion = stance === 'exclude' || stance === 'defer_phase2';
-        const historicalEvidence: RiskEvidenceItem[] = pairSpans
-          ? [
-              {
-                quote: pairSpans.positiveSpan.text,
-                source: 'original_request',
-                sourceId: 'original_request',
-                matchType: 'exact',
-                startOffset: pairSpans.positiveSpan.startOffset,
-                endOffset: pairSpans.positiveSpan.endOffset,
-              },
-              {
-                quote: pairSpans.negativeSpan.text,
-                source: 'original_request',
-                sourceId: 'original_request',
-                matchType: 'exact',
-                startOffset: pairSpans.negativeSpan.startOffset,
-                endOffset: pairSpans.negativeSpan.endOffset,
-              },
-            ]
-          : [];
+        const historicalEvidence: RiskEvidenceItem[] = [
+          {
+            quote: matchedOrigContradiction.positiveSpan.text,
+            source: 'original_request',
+            sourceId: 'original_request',
+            matchType: 'exact',
+            startOffset: matchedOrigContradiction.positiveSpan.startOffset,
+            endOffset: matchedOrigContradiction.positiveSpan.endOffset,
+          },
+          {
+            quote: matchedOrigContradiction.negativeSpan.text,
+            source: 'original_request',
+            sourceId: 'original_request',
+            matchType: 'exact',
+            startOffset: matchedOrigContradiction.negativeSpan.startOffset,
+            endOffset: matchedOrigContradiction.negativeSpan.endOffset,
+          },
+        ];
 
         const alreadyAddedForAns = provisionalConfirmed.some(
           (c) =>
             c.evidenceSource === 'clarification_answer' &&
-            c.evidenceQuestionId === resolvingAns.questionId
+            ((resolvingAns.answerId && c.evidenceAnswerId === resolvingAns.answerId) ||
+              c.evidenceQuestionId === resolvingAns.questionId)
         );
         if (!alreadyAddedForAns) {
           provisionalConfirmed.push({
             id: `C${confirmedSeq++}`,
-            title: isResolvedExclusion
-              ? `Excluded: ${item.title.replace(/^excluded:\s*/i, '')}`
-              : item.title.replace(/^excluded:\s*/i, ''),
+            title: isResolvedExclusion ? `Excluded: ${topicDisplay}` : topicDisplay,
             description: isResolvedExclusion
               ? `Resolved prior contradiction via client clarification (${resolvingAns.questionId}): excluded or deferred from Version 1 ("${resolvingAns.answerText}").`
               : `Resolved prior contradiction via client clarification (${resolvingAns.questionId}): confirmed for inclusion ("${resolvingAns.answerText}").`,
@@ -1649,11 +1871,12 @@ export function runDeterministicGates(
               startOffset: null,
               endOffset: null,
               source: 'clarification_answer',
-              sourceId: resolvingAns.questionId,
+              sourceId: resolvingAns.answerId ?? resolvingAns.questionId,
               sourceQuestionId: resolvingAns.questionId,
             },
             evidenceSource: 'clarification_answer',
             evidenceQuestionId: resolvingAns.questionId,
+            evidenceAnswerId: resolvingAns.answerId,
             historicalEvidence,
             isExclusion: isResolvedExclusion,
             constraintKind: isResolvedExclusion ? 'exclusion' : undefined,
@@ -1671,23 +1894,42 @@ export function runDeterministicGates(
       }
 
       gate3DowngradedCount++;
+      const focusedQuote = matchedOrigContradiction.positiveSpan.text;
       unclearRequirements.push({
         id: `U${unclearSeq++}`,
-        title: item.title,
-        supportingQuote: enclosing.text,
+        title: `Conflicting requirement: ${topicDisplay}`,
+        supportingQuote: focusedQuote,
         quoteVerification: {
           matchType: 'exact',
           originalQuote: item.supportingQuote,
-          matchedText: enclosing.text,
-          startOffset: enclosing.startOffset,
-          endOffset: enclosing.endOffset,
+          matchedText: focusedQuote,
+          startOffset: matchedOrigContradiction.positiveSpan.startOffset,
+          endOffset: matchedOrigContradiction.positiveSpan.endOffset,
           source: 'original_request',
           sourceId: 'original_request',
         },
         evidenceSource: 'original_request',
+        historicalEvidence: [
+          {
+            quote: matchedOrigContradiction.positiveSpan.text,
+            source: 'original_request',
+            sourceId: 'original_request',
+            matchType: 'exact',
+            startOffset: matchedOrigContradiction.positiveSpan.startOffset,
+            endOffset: matchedOrigContradiction.positiveSpan.endOffset,
+          },
+          {
+            quote: matchedOrigContradiction.negativeSpan.text,
+            source: 'original_request',
+            sourceId: 'original_request',
+            matchType: 'exact',
+            startOffset: matchedOrigContradiction.negativeSpan.startOffset,
+            endOffset: matchedOrigContradiction.negativeSpan.endOffset,
+          },
+        ],
         explanation:
-          'Downgraded by Gate 3 (Ambiguity & Conflict Check): conflicting instructions appear in the client request for this feature, so it cannot be treated as confirmed until clarified.',
-        suggestedQuestion: `Your request contains conflicting instructions regarding "${item.title}". Should this feature be included or excluded?`,
+          `Downgraded by Gate 3 (Ambiguity & Conflict Check): conflicting instructions appear in the client request for "${matchedOrigContradiction.topicLabel}", so it cannot be treated as confirmed until clarified.`,
+        suggestedQuestion: `Your request contains conflicting instructions regarding "${matchedOrigContradiction.topicLabel}". Should "${matchedOrigContradiction.topicLabel}" be included in Version 1 or excluded from scope?`,
         category: item.category,
         downgradedFromConfirmed: true,
         downgradeReason: 'Conflicting instructions in client request — needs clarification',
@@ -1945,47 +2187,49 @@ export function runDeterministicGates(
 
       // If this unclear item refers to an original-request contradiction that HAS been decisively resolved by a clarification answer,
       // promote it cleanly instead of leaving a stale Unclear contradiction!
-      if (detectSentenceLevelContradiction(originalRequest, enclosing.text)) {
-        const conflictTopics = detectNegationCue(enclosing.text)
-          ? extractNegatedTopicTokens(enclosing.text)
-          : extractTopicTokens(`${item.title} ${enclosing.text}`);
+      const matchedUnclearContradiction = findContradictionForRequirement(
+        originalRequest,
+        item.title,
+        quoteText
+      );
+      if (matchedUnclearContradiction) {
+        const conflictTopics = matchedUnclearContradiction.topicTokens;
+        const topicDisplay =
+          matchedUnclearContradiction.topicLabel.charAt(0).toUpperCase() +
+          matchedUnclearContradiction.topicLabel.slice(1);
         const resolvingAns = findResolvingClarificationAnswer(conflictTopics, submittedAnswers);
         if (resolvingAns) {
           const alreadyResolved = provisionalConfirmed.some(
             (c) =>
               c.evidenceSource === 'clarification_answer' &&
-              c.evidenceQuestionId === resolvingAns.questionId
+              ((resolvingAns.answerId && c.evidenceAnswerId === resolvingAns.answerId) ||
+                c.evidenceQuestionId === resolvingAns.questionId)
           );
           if (!alreadyResolved) {
             const stance = classifyClarificationDecisionStance(resolvingAns.answerText);
             const isResolvedExclusion = stance === 'exclude' || stance === 'defer_phase2';
-            const pairSpans = findContradictionSpansForTopic(originalRequest, conflictTopics);
-            const historicalEvidence: RiskEvidenceItem[] = pairSpans
-              ? [
-                  {
-                    quote: pairSpans.positiveSpan.text,
-                    source: 'original_request',
-                    sourceId: 'original_request',
-                    matchType: 'exact',
-                    startOffset: pairSpans.positiveSpan.startOffset,
-                    endOffset: pairSpans.positiveSpan.endOffset,
-                  },
-                  {
-                    quote: pairSpans.negativeSpan.text,
-                    source: 'original_request',
-                    sourceId: 'original_request',
-                    matchType: 'exact',
-                    startOffset: pairSpans.negativeSpan.startOffset,
-                    endOffset: pairSpans.negativeSpan.endOffset,
-                  },
-                ]
-              : [];
+            const historicalEvidence: RiskEvidenceItem[] = [
+              {
+                quote: matchedUnclearContradiction.positiveSpan.text,
+                source: 'original_request',
+                sourceId: 'original_request',
+                matchType: 'exact',
+                startOffset: matchedUnclearContradiction.positiveSpan.startOffset,
+                endOffset: matchedUnclearContradiction.positiveSpan.endOffset,
+              },
+              {
+                quote: matchedUnclearContradiction.negativeSpan.text,
+                source: 'original_request',
+                sourceId: 'original_request',
+                matchType: 'exact',
+                startOffset: matchedUnclearContradiction.negativeSpan.startOffset,
+                endOffset: matchedUnclearContradiction.negativeSpan.endOffset,
+              },
+            ];
 
             provisionalConfirmed.push({
               id: `C${confirmedSeq++}`,
-              title: isResolvedExclusion
-                ? `Excluded: ${item.title.replace(/^(conflicting|unclear|excluded):\s*/i, '')}`
-                : item.title.replace(/^(conflicting|unclear|excluded):\s*/i, ''),
+              title: isResolvedExclusion ? `Excluded: ${topicDisplay}` : topicDisplay,
               description: isResolvedExclusion
                 ? `Resolved prior contradiction via client clarification (${resolvingAns.questionId}): excluded or deferred from Version 1 ("${resolvingAns.answerText}").`
                 : `Resolved prior contradiction via client clarification (${resolvingAns.questionId}): confirmed for inclusion ("${resolvingAns.answerText}").`,
@@ -1998,11 +2242,12 @@ export function runDeterministicGates(
                 startOffset: null,
                 endOffset: null,
                 source: 'clarification_answer',
-                sourceId: resolvingAns.questionId,
+                sourceId: resolvingAns.answerId ?? resolvingAns.questionId,
                 sourceQuestionId: resolvingAns.questionId,
               },
               evidenceSource: 'clarification_answer',
               evidenceQuestionId: resolvingAns.questionId,
+              evidenceAnswerId: resolvingAns.answerId,
               historicalEvidence,
               isExclusion: isResolvedExclusion,
               constraintKind: isResolvedExclusion ? 'exclusion' : undefined,
@@ -2025,7 +2270,7 @@ export function runDeterministicGates(
         detectOptionalOrConditionalCues(enclosing.text).length === 0 &&
         detectAmbiguityCues(enclosing.text).length === 0 &&
         detectPromptInjection(enclosing.text).length === 0 &&
-        !detectSentenceLevelContradiction(originalRequest, enclosing.text);
+        !matchedUnclearContradiction;
 
       if (isClearUnambiguousExclusion) {
         if (!seenExclusionSentenceKeys.has(enclosingKey)) {
@@ -3335,8 +3580,19 @@ export function incorporateClarificationAnswers(params: {
       rawTopicTokens.length > 0
         ? rawTopicTokens
         : rawAnswerTopicTokens;
-    const fallbackTopicTokens =
-      topicTokens.length > 0
+    const contradictionPairs = findAllContradictionPairs(originalRequest);
+    const ansSubjectTokens = extractContradictionSubjectTokens(trimmedAns);
+    const qSubjectTokens = extractContradictionSubjectTokens(`${ans.relatedTopic} ${ans.questionText}`);
+    const matchedContradictionPair = contradictionPairs.find((pair) => {
+      if (ansSubjectTokens.length > 0) {
+        return contradictionTokensAligned(pair.topicTokens, ansSubjectTokens);
+      }
+      return qSubjectTokens.length > 0 && contradictionTokensAligned(pair.topicTokens, qSubjectTokens);
+    });
+
+    const fallbackTopicTokens = matchedContradictionPair
+      ? matchedContradictionPair.topicTokens
+      : topicTokens.length > 0
         ? topicTokens
         : extractTopicTokens(`${ans.relatedTopic} ${ans.questionText}`).filter(
             (t) => !CLARIFICATION_META_TOKEN_RE.test(t)
@@ -3359,6 +3615,20 @@ export function incorporateClarificationAnswers(params: {
       const matchingUnclearIndices: number[] = [];
       for (let i = 0; i < unclear.length; i++) {
         const u = unclear[i];
+        if (matchedContradictionPair) {
+          const uSubj = extractContradictionSubjectTokens(u.title);
+          const uQuoteSubj = extractContradictionSubjectTokens(u.supportingQuote);
+          const isConflictItem =
+            u.cueTags?.includes('Conflicting instructions') ||
+            /\b(conflict|contradict)/i.test(`${u.title} ${u.explanation}`);
+          if (
+            (uSubj.length > 0 && contradictionTokensAligned(matchedContradictionPair.topicTokens, uSubj)) ||
+            (uSubj.length === 0 && isConflictItem && contradictionTokensAligned(matchedContradictionPair.topicTokens, uQuoteSubj))
+          ) {
+            matchingUnclearIndices.push(i);
+          }
+          continue;
+        }
         const uTokens = extractTopicTokens(`${u.title} ${u.supportingQuote}`).filter(
           (t) => !CLARIFICATION_META_TOKEN_RE.test(t)
         );
@@ -3376,7 +3646,12 @@ export function incorporateClarificationAnswers(params: {
         matchingUnclearIndices.length > 0 ? unclear[matchingUnclearIndices[0]] : undefined;
 
       if (matchingUnclear) {
-        const pairSpansVague = findContradictionSpansForTopic(originalRequest, fallbackTopicTokens);
+        const pairSpansVague = matchedContradictionPair
+          ? {
+              positiveSpan: matchedContradictionPair.positiveSpan,
+              negativeSpan: matchedContradictionPair.negativeSpan,
+            }
+          : findContradictionSpansForTopic(originalRequest, fallbackTopicTokens);
         const existingHist: RiskEvidenceItem[] = matchingUnclear.historicalEvidence
           ? [...matchingUnclear.historicalEvidence]
           : pairSpansVague
@@ -3658,7 +3933,12 @@ export function incorporateClarificationAnswers(params: {
         ? answerClauseAnalysis.positiveClauses.map((c) => c.text.trim()).join('. ')
         : trimmedAns;
     const effectiveAnswerTokens = extractSpecificDomainTokens(effectiveAnswerQuote);
-    const pairSpans = findContradictionSpansForTopic(originalRequest, fallbackTopicTokens);
+    const pairSpans = matchedContradictionPair
+      ? {
+          positiveSpan: matchedContradictionPair.positiveSpan,
+          negativeSpan: matchedContradictionPair.negativeSpan,
+        }
+      : findContradictionSpansForTopic(originalRequest, fallbackTopicTokens);
     const historicalEvidence: RiskEvidenceItem[] | undefined = pairSpans
       ? [
           {
@@ -3681,7 +3961,22 @@ export function incorporateClarificationAnswers(params: {
       : undefined;
 
     // Remove stale unclear / missing items ONLY when this answer genuinely resolves ALL of their domains!
-    if (fallbackTopicTokens.length > 0 || ansConfirmedDomains.length > 0) {
+    if (matchedContradictionPair && (stance === 'include' || stance === 'exclude' || stance === 'defer_phase2')) {
+      unclear = unclear.filter((u) => {
+        const uTitleSubj = extractContradictionSubjectTokens(u.title);
+        if (uTitleSubj.length > 0) {
+          return !contradictionTokensAligned(matchedContradictionPair.topicTokens, uTitleSubj);
+        }
+        const isConflictItem =
+          u.cueTags?.includes('Conflicting instructions') ||
+          /\b(conflict|contradict)/i.test(`${u.title} ${u.explanation}`);
+        if (isConflictItem) {
+          const uQuoteSubj = extractContradictionSubjectTokens(u.supportingQuote);
+          return !contradictionTokensAligned(matchedContradictionPair.topicTokens, uQuoteSubj);
+        }
+        return true;
+      });
+    } else if (fallbackTopicTokens.length > 0 || ansConfirmedDomains.length > 0) {
       unclear = unclear.filter(
         (u) =>
           !doesAnswerResolveGapItem(
@@ -3732,9 +4027,11 @@ export function incorporateClarificationAnswers(params: {
             (!c.evidenceAnswerId || c.evidenceAnswerId === ans.answerId) &&
             (isQuoteOwnedByAnswer(c.supportingQuote, trimmedAns) ||
               isQuoteOwnedByAnswer(c.supportingQuote, effectiveAnswerQuote))) ||
-          (pairSpans &&
-            fallbackTopicTokens.length > 0 &&
-            tokensOverlapStrong(fallbackTopicTokens, extractTopicTokens(`${c.title} ${c.description}`))))
+          (matchedContradictionPair &&
+            contradictionTokensAligned(
+              matchedContradictionPair.topicTokens,
+              extractContradictionSubjectTokens(c.title)
+            )))
     );
 
     // Secondary match ONLY among clarification-derived items whose quote is verified inside this answer
@@ -3854,11 +4151,17 @@ export function incorporateClarificationAnswers(params: {
       // Gemini did not create a dedicated requirement for this concrete answer — incorporate it deterministically!
       const newId = `C${confirmed.length + 1}`;
       const isGenericTopic =
-        /^(contradictory\s+requirements?|dependency\s+risks?|scope\s+risks?|features?|general|other|unclear|missing|risk|scope)$/i.test(
+        /^(contradictory\s+requirements?|dependency\s+risks?|scope\s+risks?|features?(?:\s*&\s*functionality)?|pages?\s*&\s*screens?|general|other|unclear|missing|risk|scope)$/i.test(
           ans.relatedTopic.trim()
         );
+      const matchedContradictionDisplay = matchedContradictionPair
+        ? matchedContradictionPair.topicLabel.charAt(0).toUpperCase() +
+          matchedContradictionPair.topicLabel.slice(1)
+        : null;
       const effectiveTopicLabel =
-        ansDomain === 'payment_methods'
+        matchedContradictionDisplay
+          ? matchedContradictionDisplay
+          : ansDomain === 'payment_methods'
           ? 'Accepted Payment Methods'
           : isGenericTopic && ansDomain
             ? ansDomain === 'payment_provider'
@@ -3881,7 +4184,11 @@ export function incorporateClarificationAnswers(params: {
             : isGenericTopic && fallbackTopicTokens.length > 0
               ? fallbackTopicTokens[0].charAt(0).toUpperCase() + fallbackTopicTokens[0].slice(1)
               : ans.relatedTopic;
-      const title = cleanClarificationTitle(effectiveTopicLabel, isResolvedExclusion);
+      const title = matchedContradictionDisplay
+        ? isResolvedExclusion
+          ? `Excluded: ${matchedContradictionDisplay}`
+          : matchedContradictionDisplay
+        : cleanClarificationTitle(effectiveTopicLabel, isResolvedExclusion);
       const category = inferCategoryForClarification(`${ans.relatedTopic} ${ans.questionText} ${effectiveAnswerQuote}`);
       const constraintKind = isResolvedExclusion
         ? getConstraintKind(`${effectiveAnswerQuote} ${ans.relatedTopic}`)
@@ -4023,6 +4330,8 @@ export function reconcileWithAuthoritativePreviousRequirements(params: {
     }
   }
 
+  const origContradictionPairs = findAllContradictionPairs(originalRequest);
+
   const isPrevResolvedByDecisiveAnswer = (prev: PreviousRequirementRef): boolean => {
     const prevTitleAndQ = `${prev.title} ${prev.suggestedQuestion ?? ''}`;
     const prevCombined = `${prev.title} ${prev.category ?? ''} ${prev.suggestedQuestion ?? ''}`;
@@ -4035,6 +4344,24 @@ export function reconcileWithAuthoritativePreviousRequirements(params: {
     const prevIsPayStrategy = isPaymentIntegrationStrategyText(prevTitleAndQ);
     const prevIsPlatform = isEcommercePlatformSelectionText(prevTitleAndQ);
     const prevTokens = getCleanTokens(prevCombined);
+
+    // If prev was an unclear contradiction item whose specific subject has been decisively
+    // resolved by a clarification answer, never resurrect the stale unclear contradiction!
+    if (prev.status === 'unclear' && origContradictionPairs.length > 0) {
+      const prevSubj = extractContradictionSubjectTokens(prev.title);
+      const prevQuoteSubj = extractContradictionSubjectTokens(prev.supportingQuote ?? '');
+      const isConflictPrev =
+        prev.cueTags?.includes('Conflicting instructions') ||
+        /\b(conflict|contradict)/i.test(`${prev.title} ${prev.explanation ?? ''}`);
+      const matchedPair = origContradictionPairs.find(
+        (pair) =>
+          (prevSubj.length > 0 && contradictionTokensAligned(pair.topicTokens, prevSubj)) ||
+          (prevSubj.length === 0 && isConflictPrev && contradictionTokensAligned(pair.topicTokens, prevQuoteSubj))
+      );
+      if (matchedPair && findResolvingClarificationAnswer(matchedPair.topicTokens, decisiveAnswers)) {
+        return true;
+      }
+    }
 
     // Compound previous requirement (e.g., "Platform Selection and Payment Integration"):
     // ONLY considered fully resolved when ALL constituent domains have been confirmed!
@@ -4872,7 +5199,7 @@ export function reconcileDeliverables(
 }
 
 const QUESTION_META_TOKEN_RE =
-  /^(conflict|conflicting|conflicts|contradict|contradiction|contradictions|contradictory|contradicts|instructions|instruction|include|includes|included|including|exclude|excludes|excluded|excluding|omit|omits|omitted|prior|original|either|both|whether|clarify|clarifying|confirm|confirming|states|stated|requests|request|asks|mentioned|mentions|wants|want|needs|need|should|must|version|phase|scope|requirements|requirement|website|app|project|system|feature|features|functionality|functionalities|section|regarding|completely|final|your|our|their|this|that|these|those|from|into|with|about|core|main|general|functional|pages|page|content|design|contains|contain|statements|statement|please|given|can|you|could|would|will|have|required|needed|keep|remove|defer|deferred|later|initial|launch|release|part|v1)$/;
+  /^(conflict|conflicting|conflicts|contradict|contradiction|contradictions|contradictory|contradicts|resolve|resolving|resolved|resolution|decide|deciding|decision|decisions|clarification|specify|determine|like|prefer|preferred|instructions|instruction|include|includes|included|including|exclude|excludes|excluded|excluding|omit|omits|omitted|prior|original|either|both|whether|clarify|clarifying|confirm|confirming|states|stated|requests|request|asks|mentioned|mentions|wants|want|needs|need|should|must|version|phase|scope|requirements|requirement|website|app|project|system|feature|features|functionality|functionalities|section|sections|module|modules|component|components|regarding|completely|final|your|our|their|this|that|these|those|from|into|with|about|core|main|general|functional|pages|page|content|design|contains|contain|statements|statement|please|given|can|you|could|would|will|have|required|needed|keep|remove|defer|deferred|later|initial|launch|release|part|v1|add|adding|added|build|building|built|still|definitely)$/;
 
 const DETAIL_FOLLOWUP_QUESTION_RE =
   /\b(how\s+many|how\s+often|who\s+(?:will|writes?|manages?|provides?|owns?|approves?)|what\s+(?:types?|categories|format|topics?|platform|provider|gateway|budget|date|deadline|colou?rs?|style|pages?|frequency)|which\s+(?:provider|gateway|platform|pages?|methods?|categories))\b/i;
@@ -5017,25 +5344,42 @@ export function classifyQuestionDecisionKey(
   if (hasBudget && !hasTimeline) return 'decision:budget';
   if (hasTimeline && !hasBudget) return 'decision:timeline';
 
-  const hasPaymentProvider = /\b(payment\s*(?:gateway|provider|processor|integration\s+strategy|integration)|razorpay|stripe|paypal|payu|cashfree)\b/.test(combined);
-  const hasPaymentMethodsOnly = /\b(payment\s*methods?|upi|cash\s+on\s+delivery|checkout\s+payment|credit\s+cards?|debit\s+cards?)\b/.test(combined);
-  const hasEmailProvider = /\b((?:email|sms|messaging)\s*(?:service|provider|gateway|confirmation|notification)|sendgrid|ses|mailgun|resend|postmark)\b/.test(combined);
+  const PAYMENT_PROVIDER_RE =
+    /\b(payment\s*(?:gateways?|providers?|processors?|integration(?:\s+strateg(?:y|ies))?|solutions?|services?|vendors?|partners?)|checkout\s*(?:gateways?|providers?|processors?)|razorpay|stripe|paypal|payu|cashfree|instamojo|phonepe\s+gateway)\b/;
+  const PAYMENT_METHODS_RE =
+    /\b(payment\s*(?:methods?|modes?|options?|types?|channels?)|accepted\s+payments?|how\s+(?:should|will)\s+customers?\s+pay|upi|cash\s+on\s+delivery|checkout\s+payment|credit\s+cards?|debit\s+cards?)\b/;
+  const qHasPaymentProvider = PAYMENT_PROVIDER_RE.test(qLower);
+  const qHasPaymentMethodsOnly = PAYMENT_METHODS_RE.test(qLower);
+  const hasPaymentProvider = PAYMENT_PROVIDER_RE.test(combined);
+  const hasPaymentMethodsOnly = PAYMENT_METHODS_RE.test(combined);
+  const hasEmailProvider =
+    /\b((?:email|sms|messaging)\s*(?:services?|providers?|gateways?|confirmations?|notifications?)|sendgrid|ses|mailgun|resend|postmark)\b/.test(
+      combined
+    );
   const hasDelivery = /\b(delivery|shipping|pick[- ]?up|pickup|courier|logistics)\b/.test(
     combined.replace(/\bcash\s+on\s+delivery\b/g, ' ')
   );
-  if (hasPaymentProvider && !hasDelivery && !hasEmailProvider) return 'decision:payment_provider';
-  if (hasPaymentMethodsOnly && !hasPaymentProvider && !hasDelivery && !hasEmailProvider) return 'decision:payment_methods';
+  const isPrimaryDeliveryAsk = hasDelivery && !hasPaymentProvider && !hasPaymentMethodsOnly;
+  if (qHasPaymentMethodsOnly && !qHasPaymentProvider && !hasEmailProvider && !isPrimaryDeliveryAsk) {
+    return 'decision:payment_methods';
+  }
+  if (hasPaymentProvider && !hasEmailProvider && !isPrimaryDeliveryAsk) return 'decision:payment_provider';
+  if (hasPaymentMethodsOnly && !hasPaymentProvider && !hasEmailProvider && !isPrimaryDeliveryAsk) return 'decision:payment_methods';
   if (hasEmailProvider && !hasPaymentProvider && !hasPaymentMethodsOnly) return 'decision:email_provider';
-  if (hasDelivery && !hasPaymentProvider && !hasPaymentMethodsOnly) return 'decision:delivery';
+  if (isPrimaryDeliveryAsk) return 'decision:delivery';
 
   const hasHostingKeyword = /\b(host|hosting|deploy|deployment|cloud\s+provider|server\s+infrastructure)\b/.test(
     combined
   );
+  const hasExplicitEcommerceWord = /\b(e-?commerce\s+platforms?|storefront\s+platforms?)\b/.test(
+    combined
+  );
   const hasEcommercePlatform =
-    /\b(e-?commerce\s+platforms?|storefront\s+platforms?|technology\s+stack|tech\s+stack|shopify|woocommerce|magento|custom\s+build)\b/.test(
-      combined
-    ) ||
-    (/\bplatform\s+selection\b/.test(combined) && !hasHostingKeyword);
+    hasExplicitEcommerceWord ||
+    (!hasHostingKeyword &&
+      /\b(technology\s+stack|tech\s+stack|shopify|woocommerce|magento|custom\s+build|platform\s+selection)\b/.test(
+        combined
+      ));
   if (hasEcommercePlatform && !hasPaymentProvider) {
     return 'decision:ecommerce_platform';
   }
@@ -5274,8 +5618,14 @@ export function deduplicateClientQuestions(
       }
       if (qKey?.startsWith('scope_decision:')) {
         const topic = qKey.slice('scope_decision:'.length);
-        const ansTokens = extractQuestionScopeTopics(`${ans.relatedTopic} ${ans.questionText}`);
-        if (ansTokens.includes(topic) && !DETAIL_FOLLOWUP_QUESTION_RE.test(ans.questionText)) {
+        const ansScopeTokens = extractQuestionScopeTopics(`${ans.relatedTopic} ${ans.questionText}`);
+        const ansSubjTokens = extractContradictionSubjectTokens(ans.answerText);
+        const qSubjTokens = extractContradictionSubjectTokens(`${ans.relatedTopic} ${ans.questionText}`);
+        const topicMatchesAnswer =
+          (ansSubjTokens.length > 0
+            ? contradictionTokensAligned([topic], ansSubjTokens)
+            : ansScopeTokens.includes(topic) || contradictionTokensAligned([topic], qSubjTokens));
+        if (topicMatchesAnswer && !DETAIL_FOLLOWUP_QUESTION_RE.test(ans.questionText)) {
           return true;
         }
       }
@@ -5605,8 +5955,108 @@ export function validateCrossReferencesAndConsistency(
     }
   }
 
+  // Deduplicate identical/equivalent privacy constraints inside confirmedRequirements while preserving
+  // strongest verified evidence, provenance, and stableIds (never merging distinct privacy targets).
+  const PRIVACY_TARGET_STOP_WORDS = new Set([
+    'a', 'an', 'and', 'or', 'the', 'to', 'of', 'in', 'on', 'for', 'from', 'any', 'all',
+    'constraint', 'constraints', 'privacy', 'data', 'exclude', 'excluded', 'exclusion',
+    'out', 'scope', 'must', 'not', 'never', 'do', 'don', 'does', 'doesn', 'should',
+    'shouldn', 'cannot', 'can', 'avoid', 'collect', 'collecting', 'collection', 'store',
+    'storing', 'storage', 'share', 'sharing', 'save', 'saving', 'retain', 'retention',
+    'keep', 'keeping', 'information', 'info', 'user', 'users', 'customer', 'customers',
+    'client', 'clients', 'app', 'website', 'system', 'platform', 'number', 'numbers',
+  ]);
+  const extractPrivacyTargetTokens = (text: string): string[] => {
+    const cleaned = text
+      .toLowerCase()
+      .replace(/\baadhar\b/g, 'aadhaar')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 2 && !PRIVACY_TARGET_STOP_WORDS.has(w))
+      .map(normalizeContradictionStem)
+      .filter((w) => w.length >= 2 && !PRIVACY_TARGET_STOP_WORDS.has(w));
+    return Array.from(new Set(cleaned)).sort();
+  };
+  const normalizeExactConstraintQuote = (q: string): string =>
+    q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const isPrivacyConstraintReq = (c: ConfirmedRequirement): boolean =>
+    Boolean(
+      c.isExclusion &&
+        (c.constraintKind === 'constraint' ||
+          detectPrivacyOrDataConstraint(`${c.title} ${c.supportingQuote}`))
+    );
+  const matchStrengthRank = (c: ConfirmedRequirement): number => {
+    const verScore =
+      c.quoteVerification.matchType === 'exact'
+        ? 3
+        : c.quoteVerification.matchType === 'normalized'
+          ? 2
+          : 1;
+    const srcScore = c.evidenceSource === 'clarification_answer' ? 1 : 0;
+    return verScore * 10 + srcScore;
+  };
+
+  const dedupedRawConfirmed: ConfirmedRequirement[] = [];
+  const droppedConfirmedRemap = new Map<string, number>();
+
+  for (const item of analysis.confirmedRequirements) {
+    if (isPrivacyConstraintReq(item)) {
+      const itemNormQuote = normalizeExactConstraintQuote(item.supportingQuote);
+      const itemTitleKey = normalizeReqTitleKey(item.title);
+      const itemTitleTargets = extractPrivacyTargetTokens(item.title);
+      const itemQuoteTargets = extractPrivacyTargetTokens(item.supportingQuote);
+      const itemTargetSig = (itemTitleTargets.length > 0 ? itemTitleTargets : itemQuoteTargets).join('|');
+
+      const dupIdx = dedupedRawConfirmed.findIndex((existing) => {
+        if (!isPrivacyConstraintReq(existing)) return false;
+        const exNormQuote = normalizeExactConstraintQuote(existing.supportingQuote);
+        if (itemNormQuote.length >= 6 && itemNormQuote === exNormQuote) {
+          // Same verbatim quote AND same or empty title target (don't merge distinct Location vs Contacts extracted from "Do not collect location or contacts")
+          const exTitleTargets = extractPrivacyTargetTokens(existing.title);
+          if (
+            itemTitleTargets.length > 0 &&
+            exTitleTargets.length > 0 &&
+            itemTitleTargets.join('|') !== exTitleTargets.join('|')
+          ) {
+            return false;
+          }
+          return true;
+        }
+        const exTitleKey = normalizeReqTitleKey(existing.title);
+        if (itemTitleKey.length >= 6 && itemTitleKey === exTitleKey) return true;
+        const exTitleTargets = extractPrivacyTargetTokens(existing.title);
+        const exQuoteTargets = extractPrivacyTargetTokens(existing.supportingQuote);
+        const exTargetSig = (exTitleTargets.length > 0 ? exTitleTargets : exQuoteTargets).join('|');
+        return itemTargetSig.length >= 3 && itemTargetSig === exTargetSig;
+      });
+
+      if (dupIdx !== -1) {
+        droppedConfirmedRemap.set(item.id, dupIdx);
+        const existing = dedupedRawConfirmed[dupIdx];
+        const preferIncoming =
+          matchStrengthRank(item) > matchStrengthRank(existing) ||
+          (matchStrengthRank(item) === matchStrengthRank(existing) &&
+            item.supportingQuote.trim().length > existing.supportingQuote.trim().length);
+        if (preferIncoming) {
+          dedupedRawConfirmed[dupIdx] = {
+            ...item,
+            stableId: existing.stableId ?? item.stableId,
+            historicalEvidence: item.historicalEvidence ?? existing.historicalEvidence,
+          };
+        } else if (!existing.historicalEvidence && item.historicalEvidence) {
+          dedupedRawConfirmed[dupIdx] = {
+            ...existing,
+            historicalEvidence: item.historicalEvidence,
+          };
+        }
+        continue;
+      }
+    }
+    dedupedRawConfirmed.push(item);
+  }
+
   // Build normalized confirmedRequirements & unclearRequirements with sequential IDs + stableIds
-  const confirmedRequirements: ConfirmedRequirement[] = analysis.confirmedRequirements.map(
+  const confirmedRequirements: ConfirmedRequirement[] = dedupedRawConfirmed.map(
     (item, idx) => {
       const newId = `C${idx + 1}`;
       oldToNewId.set(item.id, newId);
@@ -5643,6 +6093,11 @@ export function validateCrossReferencesAndConsistency(
       };
     }
   );
+  for (const [droppedId, keptIdx] of droppedConfirmedRemap.entries()) {
+    if (confirmedRequirements[keptIdx]) {
+      oldToNewId.set(droppedId, confirmedRequirements[keptIdx].id);
+    }
+  }
 
   const unclearRequirements: UnclearRequirement[] = dedupedRawUnclear.map(
     (item, idx) => {
@@ -6260,6 +6715,10 @@ export function validateCrossReferencesAndConsistency(
   const RISK_META_TOKEN_RE =
     /^(conflict|conflicting|contradiction|contradictory|regarding|potential|mismatch|clarification|required|requirements|requirement|risk|risks|scope|statement|statements|instructions|instruction|feature|features|unclear|excluded|exclude|included|include|resolved|version|v1|completely)$/;
   const risks: ProjectRiskItem[] = (analysis.risks ?? []).map((risk) => {
+    const isContradictionRisk = risk.category === 'Contradictory Requirements';
+    const contradictionSubjectTokens = isContradictionRisk
+      ? extractContradictionSubjectTokens(`${risk.title} ${risk.relatedRequirements.join(' ')}`)
+      : [];
     const primaryRelTokens = extractSpecificDomainTokens(risk.relatedRequirements.join(' ')).filter(
       (t) => !RISK_META_TOKEN_RE.test(t)
     );
@@ -6271,36 +6730,72 @@ export function validateCrossReferencesAndConsistency(
         ? primaryRelTokens
         : titleRelTokens;
     const fallbackRiskTokens =
-      riskTopicTokens.length > 0
-        ? riskTopicTokens
-        : extractTopicTokens(`${risk.title} ${risk.relatedRequirements.join(' ')}`).filter(
-            (t) => !RISK_META_TOKEN_RE.test(t)
-          );
+      isContradictionRisk && contradictionSubjectTokens.length > 0
+        ? contradictionSubjectTokens
+        : riskTopicTokens.length > 0
+          ? riskTopicTokens
+          : extractTopicTokens(`${risk.title} ${risk.relatedRequirements.join(' ')}`).filter(
+              (t) => !RISK_META_TOKEN_RE.test(t)
+            );
+
+    const itemMatchesContradictionRisk = (
+      title: string,
+      quote: string,
+      isConflictHint = false
+    ): boolean => {
+      if (contradictionSubjectTokens.length === 0) return false;
+      const titleSubj = extractContradictionSubjectTokens(title);
+      if (titleSubj.length > 0) {
+        return contradictionTokensAligned(contradictionSubjectTokens, titleSubj);
+      }
+      if (isConflictHint) {
+        const quoteSubj = extractContradictionSubjectTokens(quote);
+        return contradictionTokensAligned(contradictionSubjectTokens, quoteSubj);
+      }
+      return false;
+    };
 
     // Match valid requirement IDs across C / U / M
     const matchedReqIds: string[] = [];
     for (const c of confirmedRequirements) {
-      const cTokens = extractSpecificDomainTokens(`${c.title} ${c.supportingQuote}`).filter(
-        (t) => !RISK_META_TOKEN_RE.test(t)
-      );
-      if (fallbackRiskTokens.length > 0 && tokensOverlapStrong(fallbackRiskTokens, cTokens)) {
-        matchedReqIds.push(c.id);
+      if (isContradictionRisk) {
+        if (itemMatchesContradictionRisk(c.title, c.supportingQuote, Boolean(c.historicalEvidence?.length))) {
+          matchedReqIds.push(c.id);
+        }
+      } else {
+        const cTokens = extractSpecificDomainTokens(`${c.title} ${c.supportingQuote}`).filter(
+          (t) => !RISK_META_TOKEN_RE.test(t)
+        );
+        if (fallbackRiskTokens.length > 0 && tokensOverlapStrong(fallbackRiskTokens, cTokens)) {
+          matchedReqIds.push(c.id);
+        }
       }
     }
     for (const u of unclearRequirements) {
-      const uTokens = extractSpecificDomainTokens(`${u.title} ${u.supportingQuote}`).filter(
-        (t) => !RISK_META_TOKEN_RE.test(t)
-      );
-      if (fallbackRiskTokens.length > 0 && tokensOverlapStrong(fallbackRiskTokens, uTokens)) {
-        matchedReqIds.push(u.id);
+      if (isContradictionRisk) {
+        const isConflictHint =
+          Boolean(u.cueTags?.includes('Conflicting instructions')) ||
+          /\b(conflict|contradict)/i.test(`${u.title} ${u.explanation}`);
+        if (itemMatchesContradictionRisk(u.title, u.supportingQuote, isConflictHint)) {
+          matchedReqIds.push(u.id);
+        }
+      } else {
+        const uTokens = extractSpecificDomainTokens(`${u.title} ${u.supportingQuote}`).filter(
+          (t) => !RISK_META_TOKEN_RE.test(t)
+        );
+        if (fallbackRiskTokens.length > 0 && tokensOverlapStrong(fallbackRiskTokens, uTokens)) {
+          matchedReqIds.push(u.id);
+        }
       }
     }
-    for (const m of syncedMissing) {
-      const mTokens = extractSpecificDomainTokens(`${m.title} ${m.category}`).filter(
-        (t) => !RISK_META_TOKEN_RE.test(t)
-      );
-      if (fallbackRiskTokens.length > 0 && tokensOverlapStrong(fallbackRiskTokens, mTokens)) {
-        matchedReqIds.push(m.id);
+    if (!isContradictionRisk) {
+      for (const m of syncedMissing) {
+        const mTokens = extractSpecificDomainTokens(`${m.title} ${m.category}`).filter(
+          (t) => !RISK_META_TOKEN_RE.test(t)
+        );
+        if (fallbackRiskTokens.length > 0 && tokensOverlapStrong(fallbackRiskTokens, mTokens)) {
+          matchedReqIds.push(m.id);
+        }
       }
     }
 
@@ -6309,22 +6804,19 @@ export function validateCrossReferencesAndConsistency(
     let finalResolutionAnswerIds = risk.resolutionAnswerIds;
     let finalResolutionQuestionIds = risk.resolutionQuestionIds;
 
-    if (risk.category === 'Contradictory Requirements' && fallbackRiskTokens.length > 0) {
+    if (isContradictionRisk && fallbackRiskTokens.length > 0) {
       const stillInUnclear = unclearRequirements.some((u) => {
-        const uTokens = extractSpecificDomainTokens(`${u.title} ${u.supportingQuote}`).filter(
-          (t) => !RISK_META_TOKEN_RE.test(t)
-        );
-        return tokensOverlapStrong(fallbackRiskTokens, uTokens);
+        const isConflictHint =
+          Boolean(u.cueTags?.includes('Conflicting instructions')) ||
+          /\b(conflict|contradict)/i.test(`${u.title} ${u.explanation}`);
+        return itemMatchesContradictionRisk(u.title, u.supportingQuote, isConflictHint);
       });
-      const resolvedInConfirmed = confirmedRequirements.some((c) => {
-        const cTokens = extractSpecificDomainTokens(`${c.title} ${c.description} ${c.supportingQuote}`).filter(
-          (t) => !RISK_META_TOKEN_RE.test(t)
-        );
-        return (
+      const resolver = confirmedRequirements.find(
+        (c) =>
           c.evidenceSource === 'clarification_answer' &&
-          tokensOverlapStrong(fallbackRiskTokens, cTokens)
-        );
-      });
+          itemMatchesContradictionRisk(c.title, c.supportingQuote, Boolean(c.historicalEvidence?.length))
+      );
+      const resolvedInConfirmed = Boolean(resolver);
 
       if (stillInUnclear) {
         // NEVER allow a Contradiction Risk to be marked Resolved while the requirement is still Unclear!
@@ -6337,25 +6829,16 @@ export function validateCrossReferencesAndConsistency(
         finalResolutionNote = undefined;
         finalResolutionAnswerIds = undefined;
         finalResolutionQuestionIds = undefined;
-      } else if (resolvedInConfirmed && !stillInUnclear) {
+      } else if (resolvedInConfirmed && !stillInUnclear && resolver) {
         finalStatus = 'Resolved';
         if (!finalResolutionNote) {
-          const resolver = confirmedRequirements.find(
-            (c) =>
-              c.evidenceSource === 'clarification_answer' &&
-              tokensOverlapStrong(
-                fallbackRiskTokens,
-                extractSpecificDomainTokens(`${c.title} ${c.description} ${c.supportingQuote}`).filter(
-                  (t) => !RISK_META_TOKEN_RE.test(t)
-                )
-              )
-          );
-          if (resolver) {
-            finalResolutionNote = `Resolved via clarification answer${resolver.evidenceQuestionId ? ` (${resolver.evidenceQuestionId})` : ''}: "${resolver.supportingQuote}"`;
-            if (resolver.evidenceQuestionId && (!finalResolutionQuestionIds || finalResolutionQuestionIds.length === 0)) {
-              finalResolutionQuestionIds = [resolver.evidenceQuestionId];
-            }
-          }
+          finalResolutionNote = `Resolved via clarification answer${resolver.evidenceQuestionId ? ` (${resolver.evidenceQuestionId})` : ''}: "${resolver.supportingQuote}"`;
+        }
+        if (resolver.evidenceQuestionId && (!finalResolutionQuestionIds || finalResolutionQuestionIds.length === 0)) {
+          finalResolutionQuestionIds = [resolver.evidenceQuestionId];
+        }
+        if (resolver.evidenceAnswerId && (!finalResolutionAnswerIds || finalResolutionAnswerIds.length === 0)) {
+          finalResolutionAnswerIds = [resolver.evidenceAnswerId];
         }
       }
     }
@@ -6793,7 +7276,75 @@ export function validateCrossReferencesAndConsistency(
   }
   const nextQuestionNumber = highestQNum + 1;
 
-  // 5. Recompute readiness score deterministically using exact unchanged formula
+  // 5. Deduplicate identical/equivalent privacy constraints in analysis.constraints while preserving evidence
+  const dedupedConstraints: string[] = [];
+  const rawConstraints = analysis.constraints ?? [];
+  const coveredPrivacyTokens = new Set<string>();
+  const extractConstraintCoreText = (c: string): string =>
+    c
+      .replace(/^(?:constraint|out\s+of\s+scope\s*\(excluded\)|privacy\s*\/\s*data\s+constraint|excluded):\s*/i, '')
+      .replace(/\s*\("[^"]*"\)\s*$/, '')
+      .trim();
+
+  for (const rawC of rawConstraints) {
+    const trimmed = rawC.trim();
+    if (!trimmed) continue;
+    const normFull = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const isPrivacyLine = detectPrivacyOrDataConstraint(trimmed);
+
+    if (isPrivacyLine) {
+      const coreText = extractConstraintCoreText(trimmed);
+      const coreTargets = extractPrivacyTargetTokens(coreText);
+      const fullTargets = extractPrivacyTargetTokens(trimmed);
+      const primarySig = (coreTargets.length > 0 ? coreTargets : fullTargets).join('|');
+      const hasQuotedEvidence = /\("[^"]+"\)/.test(trimmed);
+
+      const dupIdx = dedupedConstraints.findIndex((existing) => {
+        if (!detectPrivacyOrDataConstraint(existing)) return false;
+        const exNorm = existing.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (exNorm === normFull) return true;
+        const exCore = extractConstraintCoreText(existing);
+        const exCoreTargets = extractPrivacyTargetTokens(exCore);
+        const exFullTargets = extractPrivacyTargetTokens(existing);
+        const exPrimarySig = (exCoreTargets.length > 0 ? exCoreTargets : exFullTargets).join('|');
+        return primarySig.length >= 3 && primarySig === exPrimarySig;
+      });
+
+      if (dupIdx !== -1) {
+        const existing = dedupedConstraints[dupIdx];
+        const existingHasQuote = /\("[^"]+"\)/.test(existing);
+        // Prefer the version that preserves verbatim quoted evidence
+        if (hasQuotedEvidence && !existingHasQuote) {
+          dedupedConstraints[dupIdx] = trimmed;
+        }
+        continue;
+      }
+
+      // If this is a compound auto-appended constraint (e.g. 'Constraint: Exclude Contact Information ("Do not collect location or contacts")')
+      // and every single privacy target token is already covered by existing constraints, skip the redundant duplicate!
+      if (
+        /^constraint:\s*/i.test(trimmed) &&
+        fullTargets.length > 0 &&
+        fullTargets.every((t) => coveredPrivacyTokens.has(t))
+      ) {
+        continue;
+      }
+
+      for (const t of coreTargets.length > 0 ? coreTargets : fullTargets) {
+        coveredPrivacyTokens.add(t);
+      }
+      dedupedConstraints.push(trimmed);
+    } else {
+      const exactDup = dedupedConstraints.some(
+        (existing) => existing.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === normFull
+      );
+      if (!exactDup) {
+        dedupedConstraints.push(trimmed);
+      }
+    }
+  }
+
+  // 6. Recompute readiness score deterministically using exact unchanged formula
   const readinessScore = calculateReadinessScore(
     confirmedRequirements.length,
     unclearRequirements.length,
@@ -6809,6 +7360,10 @@ export function validateCrossReferencesAndConsistency(
     risks: syncedRisks,
     clientQuestions,
     clarificationTrace,
+    constraints:
+      dedupedConstraints.length > 0
+        ? dedupedConstraints
+        : analysis.constraints,
     pendingDecisions: syncedPendingDecisions,
     nextQuestionNumber,
     readinessScore,
@@ -6880,11 +7435,23 @@ export function assembleBriefAnalysis(params: {
   );
   for (const excl of exclusions) {
     const exclTokens = extractNegatedTopicTokens(excl.supportingQuote);
+    const exclTitleTokens = extractTopicTokens(
+      excl.title.replace(/^(?:excluded|constraint|privacy\s*\/\s*data\s+constraint|exclude):\s*/i, '')
+    );
+    const allBaseConstraintTokens = new Set(
+      baseConstraints.flatMap((c) => extractTopicTokens(c).map(normalizeContradictionStem))
+    );
     const alreadyPresent = baseConstraints.some((c) => {
       const cLower = c.toLowerCase();
       if (cLower.includes(excl.supportingQuote.toLowerCase())) return true;
-      return exclTokens.length > 0 && tokensOverlapStrong(exclTokens, extractTopicTokens(c));
-    });
+      const cTokens = extractTopicTokens(c);
+      if (exclTokens.length > 0 && tokensOverlapStrong(exclTokens, cTokens)) return true;
+      if (exclTitleTokens.length > 0 && tokensOverlapStrong(exclTitleTokens, cTokens)) return true;
+      return false;
+    }) || (
+      exclTokens.length > 0 &&
+      exclTokens.every((t) => allBaseConstraintTokens.has(normalizeContradictionStem(t)))
+    );
     if (!alreadyPresent) {
       const prefix = excl.constraintKind === 'constraint' ? 'Constraint' : 'Out of scope (Excluded)';
       baseConstraints.push(`${prefix}: ${excl.title} ("${excl.supportingQuote}")`);

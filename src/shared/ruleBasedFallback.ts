@@ -13,11 +13,14 @@ import type {
 import {
   analyzeMixedStatementClauses,
   calculateReadinessScore,
+  contradictionTokensAligned,
   detectAmbiguityCues,
   detectNegationCue,
   detectOptionalOrConditionalCues,
   detectPromptInjection,
-  detectSentenceLevelContradiction,
+  extractContradictionSubjectTokens,
+  extractNegatedContradictionSubjectTokens,
+  findAllContradictionPairs,
   getConstraintKind,
   reconcileDeliverables,
   splitIntoSentenceSpans,
@@ -317,40 +320,63 @@ export function analyzeRequestRuleBased(
 
   const missingReferenceNotes: string[] = [];
 
+  // 0. Detect direct contradictions once per conflicting feature/requirement subject
+  // so sibling non-conflicting requirements in multi-feature sentences stay Confirmed!
+  const contradictionPairs = findAllContradictionPairs(originalRequest);
+  for (const pair of contradictionPairs) {
+    const topicDisplay = pair.topicLabel
+      ? pair.topicLabel.charAt(0).toUpperCase() + pair.topicLabel.slice(1)
+      : 'Feature scope';
+    const key = `conflict:${[...pair.topicTokens].sort().join('|')}`;
+    if (!seenUnclearKeys.has(key)) {
+      seenUnclearKeys.add(key);
+      gate2ExactMatches++;
+      unclearRequirements.push({
+        id: `U${uSeq++}`,
+        title: `Conflicting requirement: ${topicDisplay}`,
+        supportingQuote: pair.positiveSpan.text,
+        quoteVerification: {
+          matchType: 'exact',
+          originalQuote: pair.positiveSpan.text,
+          matchedText: pair.positiveSpan.text,
+          startOffset: pair.positiveSpan.startOffset,
+          endOffset: pair.positiveSpan.endOffset,
+          source: 'original_request',
+          sourceId: 'original_request',
+        },
+        evidenceSource: 'original_request',
+        historicalEvidence: [
+          {
+            quote: pair.positiveSpan.text,
+            source: 'original_request',
+            sourceId: 'original_request',
+            matchType: 'exact',
+            startOffset: pair.positiveSpan.startOffset,
+            endOffset: pair.positiveSpan.endOffset,
+          },
+          {
+            quote: pair.negativeSpan.text,
+            source: 'original_request',
+            sourceId: 'original_request',
+            matchType: 'exact',
+            startOffset: pair.negativeSpan.startOffset,
+            endOffset: pair.negativeSpan.endOffset,
+          },
+        ],
+        explanation:
+          `The client request contains conflicting instructions regarding "${pair.topicLabel}", so it cannot be treated as confirmed until clarified.`,
+        suggestedQuestion: `Your request contains conflicting instructions regarding "${pair.topicLabel}". Should "${pair.topicLabel}" be included in Version 1 or excluded from scope?`,
+        category: 'Features & Functionality',
+        cueTags: ['Conflicting instructions'],
+        needsHumanReview: true,
+      });
+    }
+  }
+
   for (const span of spans) {
     const sentence = span.text;
     // Skip pure prompt-injection commands
     if (detectPromptInjection(sentence).length > 0) {
-      continue;
-    }
-
-    const hasContradiction = detectSentenceLevelContradiction(originalRequest, sentence);
-
-    // 0. Handle direct contradictions first -> always Unclear, never Confirmed
-    if (hasContradiction) {
-      const key = `conflict:${sentence.toLowerCase()}`;
-      if (!seenUnclearKeys.has(key)) {
-        seenUnclearKeys.add(key);
-        gate2ExactMatches++;
-        unclearRequirements.push({
-          id: `U${uSeq++}`,
-          title: `Conflicting instruction: "${sentence}"`,
-          supportingQuote: sentence,
-          quoteVerification: {
-            matchType: 'exact',
-            originalQuote: sentence,
-            matchedText: sentence,
-            startOffset: span.startOffset,
-            endOffset: span.endOffset,
-          },
-          explanation:
-            'This statement conflicts with another sentence in the client request, so it cannot be treated as confirmed until clarified.',
-          suggestedQuestion: `Your request contains conflicting instructions regarding "${sentence}". Should this feature be included or excluded?`,
-          category: 'Features & Functionality',
-          cueTags: ['Conflicting instructions'],
-          needsHumanReview: true,
-        });
-      }
       continue;
     }
 
@@ -366,6 +392,15 @@ export function analyzeRequestRuleBased(
       const negText = negClause.text;
       const negOptCues = detectOptionalOrConditionalCues(negText);
       if (negOptCues.length > 0) continue;
+
+      // Skip negated clauses that are part of an unresolved direct contradiction
+      const negSubj = extractNegatedContradictionSubjectTokens(negText);
+      if (
+        negSubj.length > 0 &&
+        contradictionPairs.some((pair) => contradictionTokensAligned(pair.topicTokens, negSubj))
+      ) {
+        continue;
+      }
 
       const kind = getConstraintKind(negText);
       const title =
@@ -445,6 +480,15 @@ export function analyzeRequestRuleBased(
           const localWindowStart = Math.max(0, match.index - 28);
           const localWindow = clause.slice(localWindowStart, match.index + match[0].length + 14);
           if (detectNegationCue(localWindow)) {
+            continue;
+          }
+
+          // Guard: skip ONLY this specific feature if its subject is directly contradicted
+          const patternSubj = extractContradictionSubjectTokens(`${pattern.title} ${match[0]}`);
+          if (
+            patternSubj.length > 0 &&
+            contradictionPairs.some((pair) => contradictionTokensAligned(pair.topicTokens, patternSubj))
+          ) {
             continue;
           }
 

@@ -17,15 +17,18 @@ import {
   answerSpecifiesPaymentIntegrationStrategy,
   classifyClarificationDecisionStance,
   classifyQuestionDecisionKey,
+  contradictionTokensAligned,
   deduplicateClientQuestions,
   detectNegationCue,
   detectOptionalOrConditionalCues,
   detectPaymentSemantics,
   detectPromptInjection,
+  extractContradictionSubjectTokens,
   extractNegatedTopicTokens,
   extractSpecificDomainTokens,
   extractTopicTokens,
   extractUnresolvedDecisionDomains,
+  findAllContradictionPairs,
   isUnresolvedDecisionClause,
   isVagueOrUndecidedClarificationAnswer,
   splitIntoSentenceSpans,
@@ -440,8 +443,11 @@ export function verifyRiskQuote(
 }
 
 /**
- * Finds paired contradictory sentences directly inside the client request (e.g.
- * "The website must include a blog." vs "The website must not include a blog.").
+ * Finds paired contradictory clauses directly inside the client request (e.g.
+ * "The website must include a blog." vs "The website must not include a blog." or
+ * intra-sentence: "The blog is mandatory, but we do not want a blog on the website.").
+ * Delegates to canonical subject-aligned clause detection so generic words
+ * (website, page, company, project, requirement) never trigger false positives.
  */
 export function findPairedContradictions(
   originalRequest: string
@@ -451,47 +457,7 @@ export function findPairedContradictions(
   positiveSpan: { text: string; startOffset: number; endOffset: number };
   negativeSpan: { text: string; startOffset: number; endOffset: number };
 }> {
-  const spans = splitIntoSentenceSpans(originalRequest);
-  const pairs: Array<{
-    topicLabel: string;
-    topicTokens: string[];
-    positiveSpan: { text: string; startOffset: number; endOffset: number };
-    negativeSpan: { text: string; startOffset: number; endOffset: number };
-  }> = [];
-  const seenKeys = new Set<string>();
-
-  for (let i = 0; i < spans.length; i++) {
-    const negSpan = spans[i];
-    if (detectPromptInjection(negSpan.text).length > 0) continue;
-    if (!detectNegationCue(negSpan.text)) continue;
-
-    const negTopics = extractNegatedTopicTokens(negSpan.text);
-    if (negTopics.length === 0) continue;
-
-    for (let j = 0; j < spans.length; j++) {
-      if (i === j) continue;
-      const posSpan = spans[j];
-      if (detectPromptInjection(posSpan.text).length > 0) continue;
-      if (detectNegationCue(posSpan.text)) continue;
-      if (detectOptionalOrConditionalCues(posSpan.text).length > 0) continue;
-
-      const posTopics = extractTopicTokens(posSpan.text);
-      if (tokensOverlap(negTopics, posTopics)) {
-        const key = [Math.min(i, j), Math.max(i, j)].join(':');
-        if (seenKeys.has(key)) continue;
-        seenKeys.add(key);
-
-        pairs.push({
-          topicLabel: negTopics.slice(0, 3).join(' '),
-          topicTokens: negTopics,
-          positiveSpan: posSpan,
-          negativeSpan: negSpan,
-        });
-      }
-    }
-  }
-
-  return pairs;
+  return findAllContradictionPairs(originalRequest);
 }
 
 const DEPENDENCY_GENERIC_WORDS = new Set([
@@ -1024,11 +990,22 @@ export function evaluateRiskResolutionAgainstAnswer(params: {
     if (stance !== 'include' && stance !== 'exclude' && stance !== 'defer_phase2') {
       return null;
     }
-    const cleanRiskTokens = riskTopics.filter((t) => !DEPENDENCY_GENERIC_WORDS.has(t));
-    const combinedTokens = Array.from(
-      new Set([...extractTopicTokens(qAndTopic), ...extractTopicTokens(trimmedAns)])
+    const cleanRiskTokens = extractContradictionSubjectTokens(
+      `${riskTitle} ${riskTopics.join(' ')}`
     );
-    if (cleanRiskTokens.length === 0 || !tokensOverlap(cleanRiskTokens, combinedTokens)) {
+    if (cleanRiskTokens.length === 0) {
+      return null;
+    }
+    const ansSubjectTokens = extractContradictionSubjectTokens(trimmedAns);
+    const qSubjectTokens = extractContradictionSubjectTokens(qAndTopic);
+    // Strict subject isolation: if the answer explicitly mentions a feature subject,
+    // require alignment against the answer's own subject so answering about "blog"
+    // never resolves an unrelated contradiction (e.g. "newsletter" or "live chat").
+    const matchesContradiction =
+      ansSubjectTokens.length > 0
+        ? contradictionTokensAligned(cleanRiskTokens, ansSubjectTokens)
+        : qSubjectTokens.length > 0 && contradictionTokensAligned(cleanRiskTokens, qSubjectTokens);
+    if (!matchesContradiction) {
       return null;
     }
     return {
@@ -1298,13 +1275,13 @@ export function detectDeterministicRisks(
 
     const ansIsNegative = detectNegationCue(ans.answerText);
     const ansTopics = ansIsNegative
-      ? extractNegatedTopicTokens(ans.answerText)
-      : extractTopicTokens(ans.answerText);
+      ? extractContradictionSubjectTokens(extractNegatedTopicTokens(ans.answerText).join(' '))
+      : extractContradictionSubjectTokens(ans.answerText);
     if (ansTopics.length === 0) continue;
 
     // Ignore if this answer resolves an already-detected original contradiction or dependency risk
     const resolvesExistingContradiction = contradictions.some((c) =>
-      tokensOverlap(c.topicTokens, ansTopics)
+      contradictionTokensAligned(c.topicTokens, ansTopics)
     );
     if (resolvesExistingContradiction) continue;
 
@@ -2057,27 +2034,39 @@ export function validateAndEnrichRisks(params: {
 
   // Bidirectional Contradiction Risk <-> Requirement status sync:
   // A Contradictory Requirements risk can NEVER be Resolved while the underlying requirement remains Unclear.
+  // Uses strict subject-aligned matching so sibling features in multi-feature sentences never interfere.
   for (const risk of merged) {
     if (risk.category !== 'Contradictory Requirements') continue;
-    const riskSpec = extractSpecificDomainTokens(
+    const riskTokens = extractContradictionSubjectTokens(
       `${risk.title} ${risk.relatedRequirements.join(' ')}`
     );
-    const riskTokens =
-      riskSpec.length > 0
-        ? riskSpec
-        : extractTopicTokens(`${risk.title} ${risk.relatedRequirements.join(' ')}`);
     if (riskTokens.length === 0) continue;
 
     const stillInUnclear = unclearRequirements.some((u) => {
-      const uTokens = extractSpecificDomainTokens(`${u.title} ${u.supportingQuote}`);
-      return uTokens.length > 0 && tokensOverlap(riskTokens, uTokens);
+      const uTitleSubj = extractContradictionSubjectTokens(u.title);
+      if (uTitleSubj.length > 0) {
+        return contradictionTokensAligned(riskTokens, uTitleSubj);
+      }
+      const isConflictHint =
+        Boolean(u.cueTags?.includes('Conflicting instructions')) ||
+        /\b(conflict|contradict)/i.test(`${u.title} ${u.explanation}`);
+      if (isConflictHint) {
+        return contradictionTokensAligned(
+          riskTokens,
+          extractContradictionSubjectTokens(u.supportingQuote)
+        );
+      }
+      return false;
     });
     const resolvedInConfirmed = confirmedRequirements.some((c) => {
-      const cTokens = extractSpecificDomainTokens(`${c.title} ${c.description}`);
+      if (c.evidenceSource !== 'clarification_answer') return false;
+      const cTitleSubj = extractContradictionSubjectTokens(c.title);
+      if (cTitleSubj.length > 0) {
+        return contradictionTokensAligned(riskTokens, cTitleSubj);
+      }
       return (
-        c.evidenceSource === 'clarification_answer' &&
-        cTokens.length > 0 &&
-        tokensOverlap(riskTokens, cTokens)
+        Boolean(c.historicalEvidence?.length) &&
+        contradictionTokensAligned(riskTokens, extractContradictionSubjectTokens(c.supportingQuote))
       );
     });
 
